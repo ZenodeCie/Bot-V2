@@ -18,6 +18,7 @@ import {
   type MessageComponentInteraction,
   type ModalMessageModalSubmitInteraction,
 } from "discord.js"
+import { appEmojiComponent, appEmojiText, type AppEmojiName } from "../appEmojis.js"
 import { COMPONENTS_V2_FLAGS, buildSimpleTicketEmbed, categoryLabel, publishPanel, republishIfPublished } from "./engine.js"
 import {
   MAX_CATEGORIES,
@@ -40,30 +41,24 @@ import {
 
 const CONTAINER_ACCENT = 0x36373e
 
-const EMOJI_IDS = {
-  channel: "1469692104589705376",
-  check: "1469692151251341425",
-  cogUser: "1469692167122325577",
-  disable: "1469692191298556099",
-  enable: "1469692252988116992",
-  notes: "1469692988870623369",
-  pen: "1469693057497563160",
-} as const
+/** Emojis ramenés au jeu du bot : des IDs codés en dur n'existent que pour une seule application. */
+const EMOJI_KEYS = {
+  channel: "pin",
+  check: "check",
+  cogUser: "people",
+  disable: "cancel",
+  enable: "check",
+  notes: "file",
+  pen: "settings",
+} as const satisfies Record<string, AppEmojiName>
 
-const emoji = (key: keyof typeof EMOJI_IDS): { id: string } => ({ id: EMOJI_IDS[key] })
+type EmojiKey = keyof typeof EMOJI_KEYS
 
-const EMOJI_TAGS = {
-  channel: "<:Channel:1469692104589705376>",
-  check: "<:Check:1469692151251341425>",
-  cogUser: "<:CogUser:1469692167122325577>",
-  disable: "<:Disable:1469692191298556099>",
-  enable: "<:Enable:1469692252988116992>",
-  notes: "<:Notes:1469692988870623369>",
-  pen: "<:Pen:1469693057497563160>",
-} as const
+const emoji = (key: EmojiKey): { id: string } | { name: string } => appEmojiComponent(EMOJI_KEYS[key])
+const tag = (key: EmojiKey): string => appEmojiText(EMOJI_KEYS[key])
 
 function onOff(enabled: boolean): string {
-  return enabled ? `${EMOJI_TAGS.enable} Activé` : `${EMOJI_TAGS.disable} Désactivé`
+  return enabled ? `${tag("enable")} Activé` : `${tag("disable")} Désactivé`
 }
 
 function channelMention(channelId: string | null): string {
@@ -152,7 +147,7 @@ export function buildTicketsPayload(
   config: TicketsConfig
 ): Array<ActionRowBuilder<ButtonBuilder | StringSelectMenuBuilder> | ContainerBuilder> {
   const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(`# ${EMOJI_TAGS.notes} 〃 Tickets`))
+  container.addTextDisplayComponents((t) => t.setContent(`# ${tag("notes")} 〃 Tickets`))
   container.addSeparatorComponents((s) => s.setSpacing(1))
   container.addTextDisplayComponents((t) =>
     t.setContent(
@@ -166,7 +161,7 @@ export function buildTicketsPayload(
             ? roleList(config.blacklistRoleIds)
             : "Aucun"
         }\n` +
-        `> ${EMOJI_TAGS.channel} **Logs :** ${channelMention(config.logsChannelId)}\n` +
+        `> ${tag("channel")} **Logs :** ${channelMention(config.logsChannelId)}\n` +
         `> **Catégories :** \`${config.categories.length}/${MAX_CATEGORIES}\``
     )
   )
@@ -229,7 +224,7 @@ export function buildTicketsPayload(
   container.addTextDisplayComponents((t) =>
     t.setContent(
       `**Boutons affichés dans les tickets**\n> Claim/Fermer sont toujours présents. Choisissez les boutons additionnels :\n> ${TICKET_BUTTON_KEYS.map(
-        (key) => `\`${TICKET_BUTTON_LABELS[key]}\` : ${config.enabledButtons.includes(key) ? EMOJI_TAGS.enable : EMOJI_TAGS.disable}`
+        (key) => `\`${TICKET_BUTTON_LABELS[key]}\` : ${config.enabledButtons.includes(key) ? tag("enable") : tag("disable")}`
       ).join(" · ")}`
     )
   )
@@ -323,13 +318,13 @@ export function buildReviewPayload(config: TicketsConfig): Array<
   ActionRowBuilder<ButtonBuilder | StringSelectMenuBuilder | ChannelSelectMenuBuilder> | ContainerBuilder
 > {
   const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(`# ${EMOJI_TAGS.notes} 〃 Avis ticket`))
+  container.addTextDisplayComponents((t) => t.setContent(`# ${tag("notes")} 〃 Avis ticket`))
   container.addSeparatorComponents((s) => s.setSpacing(1))
   container.addTextDisplayComponents((t) =>
     t.setContent(
       `> *Demandez un avis au membre à la fermeture de son ticket, puis publiez-le dans un salon.*\n\n` +
         `> **État :** ${onOff(config.reviewEnabled)}\n` +
-        `> ${EMOJI_TAGS.channel} **Salon des avis :** ${channelMention(config.reviewChannelId)}\n` +
+        `> ${tag("channel")} **Salon des avis :** ${channelMention(config.reviewChannelId)}\n` +
         `> **Barème :** \`${config.reviewScale}\` étoiles`
     )
   )
@@ -538,12 +533,12 @@ export function buildCategoryPayload(draft: CategoryDraft): Array<ActionRowBuild
   const data = draft.data
   const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
   container.addTextDisplayComponents((t) =>
-    t.setContent(`# ${EMOJI_TAGS.pen} 〃 ${draft.editingId ? "Modifier la catégorie" : "Nouvelle catégorie"}`)
+    t.setContent(`# ${tag("pen")} 〃 ${draft.editingId ? "Modifier la catégorie" : "Nouvelle catégorie"}`)
   )
   container.addSeparatorComponents((s) => s.setSpacing(1))
   container.addTextDisplayComponents((t) =>
     t.setContent(
-      `> ${EMOJI_TAGS.channel} **Catégorie Discord :** ${channelMention(data.categoryId)}\n` +
+      `> ${tag("channel")} **Catégorie Discord :** ${channelMention(data.categoryId)}\n` +
         `> **Emoji :** ${data.emoji}\n` +
         `> **Nom du salon :** \`${previewText(data.channelNamePattern || "{ticketNumber}", 60)}\`\n` +
         `> **Embed d'ouverture :** ${previewText(data.openEmbed.title || data.openEmbed.description, 60)}\n` +
@@ -660,7 +655,7 @@ function buildCategoryModals(draft: CategoryDraft): Record<string, ModalBuilder>
 
 function noticePayload(title: string, body: string, ephemeral = true): { components: ContainerBuilder[]; flags: number } {
   const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(`# ${EMOJI_TAGS.notes} 〃 ${title}`))
+  container.addTextDisplayComponents((t) => t.setContent(`# ${tag("notes")} 〃 ${title}`))
   container.addSeparatorComponents((s) => s.setSpacing(1))
   if (body) container.addTextDisplayComponents((t) => t.setContent(body))
   return { components: [container], flags: ephemeral ? COMPONENTS_V2_FLAGS | MessageFlags.Ephemeral : COMPONENTS_V2_FLAGS }
@@ -953,7 +948,7 @@ export async function handleTicketsInteraction(client: Client, interaction: Inte
 
   if (interaction.isButton() && customId === "tk_send") {
     const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-    container.addTextDisplayComponents((t) => t.setContent(`# ${EMOJI_TAGS.channel} 〃 Envoyer le panel`))
+    container.addTextDisplayComponents((t) => t.setContent(`# ${tag("channel")} 〃 Envoyer le panel`))
     container.addSeparatorComponents((s) => s.setSpacing(1))
     container.addTextDisplayComponents((t) =>
       t.setContent(
@@ -986,7 +981,7 @@ export async function handleTicketsInteraction(client: Client, interaction: Inte
     await interaction.update(
       noticePayload(
         "Panel envoyé",
-        `> ${EMOJI_TAGS.check} **Le panel des tickets a été envoyé dans <#${channelId}>.**`
+        `> ${tag("check")} **Le panel des tickets a été envoyé dans <#${channelId}>.**`
       )
     )
     return true
@@ -1023,7 +1018,7 @@ export async function handleTicketsInteraction(client: Client, interaction: Inte
       return true
     }
     const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-    container.addTextDisplayComponents((t) => t.setContent(`# ${EMOJI_TAGS.disable} 〃 Supprimer des catégories`))
+    container.addTextDisplayComponents((t) => t.setContent(`# ${tag("disable")} 〃 Supprimer des catégories`))
     container.addSeparatorComponents((s) => s.setSpacing(1))
     container.addTextDisplayComponents((t) => t.setContent("> *Sélectionnez les catégories à supprimer.*"))
     container.addActionRowComponents((row) =>
@@ -1131,7 +1126,7 @@ export async function handleTicketsInteraction(client: Client, interaction: Inte
     await interaction.update(
       noticePayload(
         "Catégorie enregistrée",
-        `> ${EMOJI_TAGS.check} **La catégorie a bien été enregistrée.**\n> *Utilisez **Envoyer le panel** pour publier ou actualiser le message.*`
+        `> ${tag("check")} **La catégorie a bien été enregistrée.**\n> *Utilisez **Envoyer le panel** pour publier ou actualiser le message.*`
       )
     )
     return true
@@ -1139,7 +1134,7 @@ export async function handleTicketsInteraction(client: Client, interaction: Inte
 
   if (interaction.isButton() && customId === "tk_cat_cancel") {
     deleteDraft(guild.id, interaction.user.id)
-    await interaction.update(noticePayload("Configuration annulée", `> ${EMOJI_TAGS.disable} **Aucune modification n'a été enregistrée.**`))
+    await interaction.update(noticePayload("Configuration annulée", `> ${tag("disable")} **Aucune modification n'a été enregistrée.**`))
     return true
   }
 

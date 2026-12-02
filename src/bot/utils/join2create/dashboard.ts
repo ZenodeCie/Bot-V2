@@ -54,8 +54,6 @@ function buildTextContainer(text: string): ContainerBuilder[] {
   return [container]
 }
 
-const PEN_EMOJI_ID = "1469693057497563160"
-
 const PREFIX_CFG = "j2ccfg_"
 const PREFIX_CFG_MODAL = "j2ccfg_modal_"
 const PREFIX_OWNER = "j2c:"
@@ -64,7 +62,7 @@ const PREFIX_USERSEL = "j2cu:"
 const PREFIX_ROLESSEL = "j2cr:"
 const PREFIX_MEMBER = "j2cm:"
 
-const penEmoji = (): { id: string } => ({ id: PEN_EMOJI_ID })
+const penEmoji = (): { id: string } | { name: string } => appEmojiComponent("settings")
 
 const APP_STATUS = {
   lock: appEmojiText("pin"),

@@ -70,12 +70,12 @@ function buildSupportRow(): ActionRowBuilder<ButtonBuilder>[] {
     new ButtonBuilder()
       .setLabel("Serveur support")
       .setStyle(ButtonStyle.Link)
-      .setEmoji({ id: "1380926254261469325" })
+      .setEmoji({ name: "💬" })
       .setURL(resolveSupportUrl(botRuntime.raw)),
   new ButtonBuilder()
       .setLabel("GitHub")
       .setStyle(ButtonStyle.Link)
-      .setEmoji({ id: "738960248366170225" })
+      .setEmoji({ name: "📦" })
       .setURL("https://github.com/ZenodeCie/Bot-V2/"),
   )
   return [row]
