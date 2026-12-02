@@ -45,9 +45,6 @@ export const COMPONENTS_V2_FLAGS = MessageFlags.IsComponentsV2
 const CONTAINER_ACCENT = 0x36373e
 const AUDIT_CHANNEL_DELETE_WINDOW_MS = 5_000
 const REVIEW_TIMEOUT_MS = 15 * 60 * 1000
-const EMOJI_TAGS = {
-  notes: "<:Notes:1469692988870623369>",
-} as const
 
 /** Timers d'auto-fermeture des demandes d'avis en attente, indexés par salon. */
 const pendingReviewTimers = new Map<string, NodeJS.Timeout>()
@@ -252,7 +249,7 @@ export async function sendTicketsLog(
       const channel = await resolveSendableChannel(client, config.logsChannelId)
       if (channel) {
         const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-        container.addTextDisplayComponents((t) => t.setContent(`# ${EMOJI_TAGS.notes} 〃 Journal des tickets`))
+        container.addTextDisplayComponents((t) => t.setContent(`# ${appEmojiText("file")} 〃 Journal des tickets`))
         container.addSeparatorComponents((s) => s.setSpacing(1))
         container.addTextDisplayComponents((t) => t.setContent(body))
         await channel.send({
@@ -368,7 +365,7 @@ export function buildTicketActionRows(
     manageRow.addComponents(
       new ButtonBuilder()
         .setCustomId("tk_rename_btn")
-        .setEmoji({ id: "1469693057497563160" })
+        .setEmoji(appEmojiComponent("settings"))
         .setStyle(ButtonStyle.Secondary)
         .setDisabled(closed)
     )
@@ -377,7 +374,7 @@ export function buildTicketActionRows(
     manageRow.addComponents(
       new ButtonBuilder()
         .setCustomId("tk_addmember_btn")
-        .setEmoji({ id: "1469692082107977782" })
+        .setEmoji(appEmojiComponent("add"))
         .setStyle(ButtonStyle.Secondary)
         .setDisabled(closed)
     )
@@ -386,7 +383,7 @@ export function buildTicketActionRows(
     manageRow.addComponents(
       new ButtonBuilder()
         .setCustomId("tk_removemember_btn")
-        .setEmoji({ id: "1270005485764083722" })
+        .setEmoji(appEmojiComponent("cancel"))
         .setStyle(ButtonStyle.Secondary)
         .setDisabled(closed || record.extraMemberIds.length === 0)
     )

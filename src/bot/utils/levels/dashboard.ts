@@ -1,5 +1,6 @@
 import {
   ActionRowBuilder,
+  ButtonBuilder,
   ButtonStyle,
   ChannelSelectMenuBuilder,
   ChannelType,
@@ -111,6 +112,7 @@ export function buildLevelsContainer(_client: Client, guild: Guild, config: Leve
         `> ${appEmojiText("file")} ***Notifications :** ${
           config.notifyEnabled ? `${appEmojiText("power")} ${channelMention(config.notifyChannelId)}` : `${appEmojiText("power")} Désactivées`
         }*\n` +
+        `> ${appEmojiText("file")} **Message :** ${truncate(config.notifyMessage, 80)}\n` +
         `> ${appEmojiText("people")} ***Cumul des rôles :** ${yesNo(config.stackRoles)}*\n` +
         `> ${appEmojiText("file")} ***Salons ignorés :** ${
           config.ignoredChannels.length > 0 ? config.ignoredChannels.map((id) => `<#${id}>`).join(" ") : "*Aucun*"
@@ -121,91 +123,42 @@ export function buildLevelsContainer(_client: Client, guild: Guild, config: Leve
     )
   )
   container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Activation**\n> ${onOff(config.enabled)}`))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("lv_toggle")
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.enabled ? ButtonStyle.Danger : ButtonStyle.Success)
-      )
+  container.addActionRowComponents((row) =>
+    row.setComponents(
+      new ButtonBuilder()
+        .setCustomId("lv_toggle")
+        .setLabel(config.enabled ? "Désactiver" : "Activer")
+        .setEmoji(appEmojiComponent("power"))
+        .setStyle(config.enabled ? ButtonStyle.Danger : ButtonStyle.Success),
+      new ButtonBuilder()
+        .setCustomId("lv_notify")
+        .setLabel("Notifications")
+        .setEmoji(appEmojiComponent("power"))
+        .setStyle(config.notifyEnabled ? ButtonStyle.Success : ButtonStyle.Danger),
+      new ButtonBuilder()
+        .setCustomId("lv_stack")
+        .setLabel("Cumul des rôles")
+        .setEmoji(appEmojiComponent("power"))
+        .setStyle(config.stackRoles ? ButtonStyle.Success : ButtonStyle.Danger)
+    )
+  )
+  container.addActionRowComponents((row) =>
+    row.setComponents(
+      new ButtonBuilder().setCustomId("lv_xp").setLabel("XP par message").setEmoji(appEmojiComponent("cog")).setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId("lv_cooldown").setLabel("Cooldown").setEmoji(appEmojiComponent("cog")).setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId("lv_message").setLabel("Message").setEmoji(appEmojiComponent("cog")).setStyle(ButtonStyle.Secondary)
+    )
   )
   container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**XP par message**\n> \`${config.xpMin}\`–\`${config.xpMax}\``))
-      .setButtonAccessory((btn) => btn.setCustomId("lv_xp").setEmoji(appEmojiComponent("cog")).setStyle(ButtonStyle.Secondary))
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Cooldown**\n> \`${formatTime(config.cooldown)}\``))
-      .setButtonAccessory((btn) => btn.setCustomId("lv_cooldown").setEmoji(appEmojiComponent("cog")).setStyle(ButtonStyle.Secondary))
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) =>
-        t.setContent(
-          `**Notifications de level-up**\n> ${
-            config.notifyEnabled ? `Un message est envoyé ${appEmojiText("check")}` : `Aucun message n'est envoyé ${appEmojiText("cancel")}`
-          }`
-        )
-      )
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("lv_notify")
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.notifyEnabled ? ButtonStyle.Success : ButtonStyle.Danger)
-      )
-  )
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("file")} **Salon de notification**`))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new ChannelSelectMenuBuilder()
         .setCustomId("lv_channel")
-        .setPlaceholder("Choisir le salon...")
+        .setPlaceholder("Salon de notification...")
         .setMaxValues(1)
         .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
     )
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Salon du message**"))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("lv_channel_clear")
-          .setEmoji(appEmojiComponent("cancel"))
-          .setStyle(ButtonStyle.Danger)
-          .setDisabled(!config.notifyChannelId)
-      )
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Message**\n> ${truncate(config.notifyMessage, 80)}`))
-      .setButtonAccessory((btn) => btn.setCustomId("lv_message").setEmoji(appEmojiComponent("cog")).setStyle(ButtonStyle.Secondary))
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) =>
-        t.setContent(
-          `**Cumul des rôles**\n> ${
-            config.stackRoles
-              ? `Tous les rôles atteints sont conservés ${appEmojiText("check")}`
-              : `Seul le rôle le plus élevé est conservé ${appEmojiText("cancel")}`
-          }`
-        )
-      )
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("lv_stack")
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.stackRoles ? ButtonStyle.Success : ButtonStyle.Danger)
-      )
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("file")} **Salons ignorés**`))
   container.addActionRowComponents((row) => {
     const select = new ChannelSelectMenuBuilder()
       .setCustomId("lv_ignore")
@@ -215,19 +168,6 @@ export function buildLevelsContainer(_client: Client, guild: Guild, config: Leve
     if (config.ignoredChannels.length) select.setDefaultChannels(config.ignoredChannels.slice(0, 25))
     return row.setComponents(select)
   })
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Retirer les salons ignorés**"))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("lv_ignore_clear")
-          .setEmoji(appEmojiComponent("cancel"))
-          .setStyle(ButtonStyle.Danger)
-          .setDisabled(config.ignoredChannels.length === 0)
-      )
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("people")} **Rôles ignorés**`))
   container.addActionRowComponents((row) => {
     const select = new RoleSelectMenuBuilder()
       .setCustomId("lv_ignore_roles")
@@ -237,16 +177,27 @@ export function buildLevelsContainer(_client: Client, guild: Guild, config: Leve
     if (config.ignoredRoles.length) select.setDefaultRoles(config.ignoredRoles.slice(0, 25))
     return row.setComponents(select)
   })
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Retirer les rôles ignorés**"))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("lv_ignore_roles_clear")
-          .setEmoji(appEmojiComponent("cancel"))
-          .setStyle(ButtonStyle.Danger)
-          .setDisabled(config.ignoredRoles.length === 0)
-      )
+  container.addActionRowComponents((row) =>
+    row.setComponents(
+      new ButtonBuilder()
+        .setCustomId("lv_channel_clear")
+        .setLabel("Retirer le salon")
+        .setEmoji(appEmojiComponent("cancel"))
+        .setStyle(ButtonStyle.Danger)
+        .setDisabled(!config.notifyChannelId),
+      new ButtonBuilder()
+        .setCustomId("lv_ignore_clear")
+        .setLabel("Vider salons ignorés")
+        .setEmoji(appEmojiComponent("cancel"))
+        .setStyle(ButtonStyle.Danger)
+        .setDisabled(config.ignoredChannels.length === 0),
+      new ButtonBuilder()
+        .setCustomId("lv_ignore_roles_clear")
+        .setLabel("Vider rôles ignorés")
+        .setEmoji(appEmojiComponent("cancel"))
+        .setStyle(ButtonStyle.Danger)
+        .setDisabled(config.ignoredRoles.length === 0)
+    )
   )
   container.addSeparatorComponents((s) => s.setDivider(true))
   const rewardLines =
