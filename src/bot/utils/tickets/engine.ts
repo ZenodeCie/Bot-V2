@@ -271,8 +271,15 @@ export async function handleTicketChannelDeleted(client: Client, channel: GuildC
   if (!record) return
   const executor = await findChannelDeleteExecutor(channel.guild, channel.id)
   const deletedBy = executor ? `<@${executor.id}> · \`${executor.tag ?? executor.username ?? executor.id}\`` : "*Inconnu*"
+  const guild = channel.guild
+  const transcriptUrl = getTicketTranscriptUrl(guild.id, record.channelId)
+  const logBody =
+    suppressionLogBody(record, deletedBy) +
+    `\n> **Serveur :** \`${guild.name}\`` +
+    (transcriptUrl ? `\n> **Transcript :** [Voir le transcript](${transcriptUrl})` : "")
   await TicketRecords.deleteOne({ channelId: channel.id }).catch(() => undefined)
-  await sendTicketsLog(client, channel.guild.id, suppressionLogBody(record, deletedBy))
+  await sendTicketsLog(client, guild.id, logBody)
+  void sendTicketTranscriptDm(client, guild, record, "supprimé", channel)
 }
 
 export async function sweepStaleTicketRecords(client: Client): Promise<number> {
@@ -741,6 +748,233 @@ async function resolveTicketChannel(guild: Guild, channelId: string) {
   return guild.channels.cache.get(channelId) ?? (await guild.channels.fetch(channelId).catch(() => null))
 }
 
+function getTicketTranscriptUrl(guildId: string, channelId: string): string | null {
+  const base = process.env.TICKET_TRANSCRIPT_URL || process.env.TRANSCRIPT_API_URL
+  if (!base || !base.trim()) return null
+  const normalized = base.trim().replace(/\/$/, "")
+  return `${normalized}/bot0000/${encodeURIComponent(guildId)}/${encodeURIComponent(channelId)}.html`
+}
+
+/** Le service transcript peut renvoyer un chemin relatif : on le résout sur une base publique. */
+function absolutizeTranscriptUrl(url: string, fallbackBase: string): string {
+  const publicBase = process.env.TICKET_TRANSCRIPT_URL?.trim().replace(/\/$/, "")
+  if (publicBase) {
+    try {
+      const parsed = new URL(url, `${publicBase}/`)
+      if (parsed.pathname.startsWith("/t/")) return `${publicBase}${parsed.pathname}${parsed.search}`
+    } catch {
+      /* fall through to the generic resolution below */
+    }
+  }
+  if (/^https?:\/\//i.test(url)) return url
+  const base = (publicBase || fallbackBase).trim().replace(/\/$/, "")
+  return `${base}${url.startsWith("/") ? url : `/${url}`}`
+}
+
+function isValidHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value)
+    return parsed.protocol === "http:" || parsed.protocol === "https:"
+  } catch {
+    return false
+  }
+}
+
+async function createOrGetTranscriptLink(
+  client: Client,
+  guild: Guild,
+  record: TicketRecordModel,
+  channel: GuildChannel | ThreadChannel | null
+): Promise<string | null> {
+  const apiUrl = process.env.TRANSCRIPT_API_URL
+  const apiKey = process.env.TRANSCRIPT_API_KEY
+  if (apiUrl && apiKey && channel && !channel.isThread() && "messages" in channel) {
+    try {
+      const collected: Message[] = []
+      let before: string | undefined
+      for (let i = 0; i < 50; i++) {
+        const batch = await (channel as any).messages.fetch({ limit: 100, before })
+        if (batch.size === 0) break
+        collected.push(...batch.values())
+        before = batch.last()?.id
+        if (batch.size < 100) break
+      }
+      collected.reverse()
+
+      const messages = collected.map((msg) => ({
+        id: msg.id,
+        type: msg.type,
+        content: msg.content,
+        author: {
+          id: msg.author.id,
+          username: msg.author.username,
+          discriminator: msg.author.discriminator,
+          global_name: msg.author.globalName,
+          avatar: msg.author.avatar,
+          bot: msg.author.bot,
+        },
+        timestamp: msg.createdAt.toISOString(),
+        edited_timestamp: msg.editedAt ? msg.editedAt.toISOString() : null,
+        member: msg.member
+          ? {
+              nick: msg.member.nickname,
+              avatar: msg.member.avatar,
+              roles: [...msg.member.roles.cache.keys()],
+            }
+          : null,
+        attachments: [...msg.attachments.values()].map((a) => ({
+          id: a.id,
+          filename: a.name,
+          url: a.url,
+          proxy_url: a.proxyURL,
+          size: a.size,
+          content_type: a.contentType,
+          width: a.width,
+          height: a.height,
+        })),
+        embeds: msg.embeds.map((e) => e.toJSON()),
+        mentions: [...msg.mentions.users.values()].map((u) => ({
+          id: u.id,
+          username: u.username,
+          discriminator: u.discriminator,
+          global_name: u.globalName,
+          avatar: u.avatar,
+        })),
+        mention_roles: [...msg.mentions.roles.keys()],
+        reactions: [...msg.reactions.cache.values()].map((r) => ({
+          count: r.count,
+          emoji: r.emoji.id ? { id: r.emoji.id, name: r.emoji.name, animated: r.emoji.animated } : { name: r.emoji.name },
+        })),
+        reference: msg.reference
+          ? {
+              message_id: msg.reference.messageId,
+              channel_id: msg.reference.channelId,
+              guild_id: msg.reference.guildId,
+            }
+          : null,
+        components: msg.components.map((c: any) => c.toJSON?.() ?? c),
+        sticker_items: [...msg.stickers.values()].map((s) => ({
+          id: s.id,
+          name: s.name,
+          format_type: s.format,
+        })),
+      }))
+
+      const roles = [...guild.roles.cache.values()].map((r) => ({
+        id: r.id,
+        name: r.name,
+        color: r.color,
+        hoist: r.hoist,
+        position: r.position,
+        permissions: r.permissions.bitfield.toString(),
+        icon: r.icon,
+        unicode_emoji: r.unicodeEmoji,
+      }))
+
+      const members = [...guild.members.cache.values()].map((m) => ({
+        user: {
+          id: m.user.id,
+          username: m.user.username,
+          discriminator: m.user.discriminator,
+          global_name: m.user.globalName,
+          avatar: m.user.avatar,
+        },
+        nick: m.nickname,
+        roles: [...m.roles.cache.keys()],
+        joined_at: m.joinedAt?.toISOString(),
+        avatar: m.avatar,
+      }))
+
+      const url = `${apiUrl.replace(/\/$/, "")}/v1/transcripts`
+      const response = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-API-Key": apiKey,
+        },
+        body: JSON.stringify({
+          channelId: channel.id,
+          guildId: guild.id,
+          title: `Ticket #${padTicketNumber(record.number)} - ${guild.name}`,
+          expiresIn: "30d",
+          messages,
+          guild: {
+            id: guild.id,
+            name: guild.name,
+            icon: guild.icon,
+          },
+          channel: {
+            id: channel.id,
+            name: (channel as any).name,
+            type: (channel as any).type,
+          },
+          roles,
+          members,
+        }),
+      })
+      if (response.ok) {
+        const data = (await response.json()) as { url?: string }
+        if (data?.url) return absolutizeTranscriptUrl(data.url, apiUrl)
+      } else {
+        const text = await response.text().catch(() => "")
+        console.error(`Transcript API error: ${response.status} ${text}`)
+      }
+    } catch (error: unknown) {
+      console.error("Failed to create transcript via API:", error)
+    }
+  }
+  return getTicketTranscriptUrl(guild.id, record.channelId)
+}
+
+async function sendTicketTranscriptDm(
+  client: Client,
+  guild: Guild,
+  record: TicketRecordModel,
+  reason: "fermé" | "supprimé",
+  channel?: GuildChannel | ThreadChannel | null
+): Promise<void> {
+  try {
+    const user = await client.users.fetch(record.userId).catch(() => null)
+    if (!user) return
+    const transcriptUrl = await createOrGetTranscriptLink(client, guild, record, channel ?? null)
+    const buttonUrl = transcriptUrl && isValidHttpUrl(transcriptUrl) ? transcriptUrl : null
+    const embed = new EmbedBuilder()
+      .setTitle(`Ticket #${padTicketNumber(record.number)} ${reason}`)
+      .setDescription(
+        `> **Serveur :** ${guild.name} (${guild.id})\n\n` +
+          `> Ton ticket a été ${reason}.\n\n` +
+          (buttonUrl
+            ? `> Tu peux consulter le transcript complet en cliquant sur le bouton ci-dessous.`
+            : `> Le transcript de ce ticket n'est pas disponible.`)
+      )
+      .setColor(colors.prime ?? 0x5865f2)
+      .setThumbnail(guild.iconURL({ size: 256 }))
+      .setTimestamp()
+      .setFooter({ text: guild.name })
+
+    const components: ActionRowBuilder<ButtonBuilder>[] = []
+    if (buttonUrl) {
+      const button = new ButtonBuilder()
+        .setLabel("Voir le transcript")
+        .setStyle(ButtonStyle.Link)
+        .setURL(buttonUrl)
+      components.push(new ActionRowBuilder<ButtonBuilder>().addComponents(button))
+    }
+
+    await user
+      .send({
+        embeds: [embed],
+        components,
+        allowedMentions: { parse: [] },
+      })
+      .catch((error: unknown) => {
+        console.error(`Failed to send ticket DM to ${record.userId}:`, error)
+      })
+  } catch (error: unknown) {
+    console.error("Failed to send ticket transcript DM:", error)
+  }
+}
+
 /** Finalise la fermeture d'un ticket : mutation, permissions, message, transcript, journal. */
 async function finalizeTicketClose(
   client: Client,
@@ -792,9 +1026,13 @@ async function finalizeTicketClose(
     `> **Fermeture** — \`${padTicketNumber(record.number)}\`\n` +
       `> **Par :** <@${closer.id}> · \`${closer.tag}\`\n` +
       `> **Ouvert par :** <@${record.userId}>\n` +
-      `> **Salon :** <#${record.channelId}>`,
+      `> **Serveur :** \`${guild.name}\`\n` +
+      `> **Salon :** <#${record.channelId}>` +
+      (getTicketTranscriptUrl(guild.id, record.channelId) ? `\n> **Transcript :** [Voir le transcript](${getTicketTranscriptUrl(guild.id, record.channelId)})` : ""),
     transcript ? [transcript] : []
   )
+
+  void sendTicketTranscriptDm(client, guild, record, "fermé", channel ?? null)
 }
 
 function renderStars(rating: number, max: number): string {
@@ -1334,12 +1572,15 @@ async function deleteTicket(client: Client, interaction: Interaction): Promise<v
 
   const transcript = await buildTranscript(interaction.channel, record.number)
 
-  await sendTicketsLog(
-    client,
-    guild.id,
-    suppressionLogBody(record, `<@${member.id}> · \`${member.user.tag}\``),
-    transcript ? [transcript] : []
-  )
+  const transcriptUrl = getTicketTranscriptUrl(guild.id, record.channelId)
+  const logBody =
+    suppressionLogBody(record, `<@${member.id}> · \`${member.user.tag}\``) +
+    `\n> **Serveur :** \`${guild.name}\`` +
+    (transcriptUrl ? `\n> **Transcript :** [Voir le transcript](${transcriptUrl})` : "")
+
+  await sendTicketsLog(client, guild.id, logBody, transcript ? [transcript] : [])
+
+  void sendTicketTranscriptDm(client, guild, record, "supprimé", interaction.channel)
 
   await TicketRecords.deleteOne({ channelId: record.channelId }).catch(() => undefined)
 
