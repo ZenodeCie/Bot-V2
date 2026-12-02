@@ -188,7 +188,7 @@ async function buildContainer(client: Client, latencyMs: number): Promise<Contai
       .setLabel("GitHub")
       .setStyle(ButtonStyle.Link)
       .setURL(GITHUB_REPO)
-      .setEmoji({ id: "738960248366170225" })
+      .setEmoji({ name: "📦" })
   )
 
   container.addSeparatorComponents((s) => s.setDivider(true))
