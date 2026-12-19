@@ -235,7 +235,29 @@ export function buildSlashBody(commands: Command[]): RESTPostAPIChatInputApplica
     })
   }
 
-  return body
+  return [...body, ...buildUserContextBody(commands)]
+}
+
+/** Commandes du clic droit sur un membre, reliées à des commandes existantes (qui reçoivent l'ID en argument). */
+export const USER_CONTEXT_COMMANDS: ReadonlyArray<{ name: string; command: string }> = [
+  { name: "Infos du membre", command: "userinfo" },
+  { name: "Fiche de modération", command: "modview" },
+  { name: "Avatar", command: "avatar" },
+]
+
+function buildUserContextBody(commands: Command[]): RESTPostAPIChatInputApplicationCommandsJSONBody[] {
+  return USER_CONTEXT_COMMANDS.flatMap(({ name, command }) => {
+    const target = commands.find((c) => c.name === command)
+    if (!target) return []
+    return [
+      {
+        name,
+        type: ApplicationCommandType.User,
+        dm_permission: false,
+        default_member_permissions: permissionsPayload([target]),
+      } as unknown as RESTPostAPIChatInputApplicationCommandsJSONBody,
+    ]
+  })
 }
 
 export async function registerGuildSlashCommands(client: Client, guild: Guild): Promise<void> {

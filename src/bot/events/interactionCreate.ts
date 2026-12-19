@@ -1,8 +1,8 @@
-import type { Client, Interaction } from "discord.js"
+import type { ChatInputCommandInteraction, Client, Interaction } from "discord.js"
 import { MessageFlags } from "discord.js"
 import buildErrorEmbed from "../utils/errorEmbed.js"
 import { guardConfigHubInteraction } from "../utils/configHub/access.js"
-import { argsFromSlash, asCommandMessage, resolveSlashCommand } from "../utils/slash.js"
+import { USER_CONTEXT_COMMANDS, argsFromSlash, asCommandMessage, resolveSlashCommand } from "../utils/slash.js"
 import { getBlockingEntry } from "../utils/blacklist/engine.js"
 import { formatMissingPermissions } from "../utils/commandUx.js"
 
@@ -52,6 +52,33 @@ export default {
         }
         const send = interaction.replied || interaction.deferred ? interaction.followUp.bind(interaction) : interaction.reply.bind(interaction)
         await send({ ...payload, flags: MessageFlags.Ephemeral }).catch(() => undefined)
+      }
+      return
+    }
+
+    if (interaction.isUserContextMenuCommand()) {
+      const mapping = USER_CONTEXT_COMMANDS.find((entry) => entry.name === interaction.commandName)
+      const command = mapping ? client.commands.get(mapping.command) : undefined
+      if (!command) return
+      const missing = command.permissions.length ? interaction.memberPermissions?.missing(command.permissions) : []
+      if (missing?.length) {
+        await interaction.reply({
+          embeds: [buildErrorEmbed("401 Unauthorized", `> *Permission manquante : ${formatMissingPermissions(missing)}.*`)],
+          flags: MessageFlags.Ephemeral,
+        })
+        return
+      }
+      const args = [interaction.targetId]
+      const message = asCommandMessage(interaction as unknown as ChatInputCommandInteraction, command.name, args)
+      try {
+        await command.execute(client, message, args)
+      } catch (error) {
+        console.error(`Erreur lors du menu contextuel ${interaction.commandName}:`, error)
+        if (!interaction.replied && !interaction.deferred) {
+          await interaction
+            .reply({ embeds: [buildErrorEmbed("500 Internal Server Error", "> *Une erreur est survenue.*")], flags: MessageFlags.Ephemeral })
+            .catch(() => undefined)
+        }
       }
       return
     }
