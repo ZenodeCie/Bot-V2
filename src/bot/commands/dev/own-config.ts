@@ -12,6 +12,7 @@ import config from "../../config.js"
 import { appEmojiComponent, appEmojiText } from "../../utils/appEmojis.js"
 import { UI_ACCENT, stateAccent, uiField, uiHeader, uiHint, uiLines, uiNormalize, uiSection } from "../../utils/ui.js"
 import buildErrorEmbed from "../../utils/errorEmbed.js"
+import { isBotOwner } from "../../utils/devGuard.js"
 import {
   getPremiumConfig,
   resetPremiumConfig,
@@ -128,7 +129,7 @@ async function handlePanelInteraction(client: Client, interaction: Interaction):
   const customId = interaction.customId
   if (!customId.startsWith("oc_")) return false
 
-  if (!config.ownerId.includes(interaction.user.id)) {
+  if (!isBotOwner(interaction.user.id)) {
     if (interaction.isRepliable()) {
       await interaction
         .reply({ content: "> *Cette commande est réservée au propriétaire du bot.*", flags: MessageFlags.Ephemeral })
@@ -287,6 +288,7 @@ export default {
   slashName: "config",
   aliases: ["ownconfig", "oc"],
   permissions: [],
+  access: "owner" as const,
   usage: "[panel|server <id>|role <id|@rôle>|reset]",
   slash: [
     {
@@ -305,7 +307,7 @@ export default {
   ],
 
   async execute(client: Client, _message: Message, args: string[]) {
-    if (!config.ownerId.includes(_message.author.id)) return
+    if (!isBotOwner(_message.author.id)) return
 
     console.log(
       `Command own-config used by ${_message.author.tag} (${_message.author.id}) in the guild ${_message.guild?.name} (${_message.guild?.id}${_message.guild?.vanityURLCode ? ` / .gg/${_message.guild?.vanityURLCode}` : ""})`
