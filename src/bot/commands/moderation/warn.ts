@@ -10,7 +10,8 @@ import {
 } from "../../utils/moderation/helpers.js"
 import { createCase, logModCase, notifyUser, recordDenied, recordFailed, updateCaseDm, type DmResult } from "../../utils/moderation/cases.js"
 import { ACTION_LABELS, Warning, formatWarningId, nextWarningId } from "../../utils/moderation/schema.js"
-import { appEmojiHeading, appEmojiText } from "../../utils/appEmojis.js"
+import { appEmojiText } from "../../utils/appEmojis.js"
+import { uiCode, uiField, uiHeader, uiHint, uiLines } from "../../utils/ui.js"
 
 export default {
   name: "warn",
@@ -91,13 +92,15 @@ export default {
         embeds: [
           {
             title: " ",
-            description:
-              `${appEmojiHeading("cancel", "Avertissement ajouté")}\n` +
-              `> ***Utilisateur :** <@${target.id}> (\`${target.id}\`)*\n` +
-              `> ***Raison :** ${reason}*\n` +
-              `> ***Avertissement :** ${formatWarningId(warningId)}*\n` +
-              `> ***Case :** ${c.caseIdFormatted}*` +
-              (dm.status === "failed" ? `\n> *${appEmojiText("cancel")} DM impossible à envoyer : ${dm.error}*` : ""),
+            description: uiLines(
+              uiHeader("cancel", "Avertissement ajouté"),
+              "",
+              uiField(null, "Utilisateur", `<@${target.id}> (\`${target.id}\`)`),
+              uiField(null, "Raison", reason),
+              uiField(null, "Avertissement", formatWarningId(warningId)),
+              uiField(null, "Case", uiCode(c.caseIdFormatted)),
+              dm.status === "failed" && uiHint(`${appEmojiText("cancel")} DM impossible à envoyer : ${dm.error}`)
+            ),
             color: 0xf4e00b,
           },
         ],
