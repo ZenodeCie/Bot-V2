@@ -3,6 +3,8 @@ import config from "../config.js"
 import buildErrorEmbed from "../utils/errorEmbed.js"
 import { Guild } from "../utils/initData.js"
 import { getBlockingEntry } from "../utils/blacklist/engine.js"
+import { formatMissingPermissions, isOnCooldown, suggestCommand } from "../utils/commandUx.js"
+import { uiCode, uiEmbed, uiField, uiHint, uiLines } from "../utils/ui.js"
 
 export default {
   name: "messageCreate",
@@ -19,6 +21,25 @@ export default {
       }
     }
 
+    if (client.user && new RegExp(`^<@!?${client.user.id}>\\s*$`).test(message.content)) {
+      return message.reply({
+        embeds: [
+          uiEmbed(
+            "pin",
+            client.user.username,
+            uiLines(
+              "",
+              uiField(null, "Préfixe", uiCode(prefix)),
+              uiField(null, "Aide", `${uiCode(`${prefix}help`)} ou ${uiCode("/help")}`),
+              uiField(null, "Configuration", uiCode("/config"))
+            ),
+            { subtitle: "Besoin d'aide ? Voici comment commencer", color: config.colors.prime }
+          ),
+        ],
+        allowedMentions: { repliedUser: false },
+      })
+    }
+
     if (!message.content.startsWith(prefix)) return
 
     const args = message.content.slice(prefix.length).trim().split(/ +/)
@@ -28,7 +49,22 @@ export default {
     const command =
       client.commands.get(commandName) ??
       client.commands.find((cmd) => cmd.aliases?.includes(commandName))
-    if (!command) return
+    if (!command) {
+      const suggestion = suggestCommand(client, commandName)
+      if (suggestion) {
+        await message
+          .reply({
+            embeds: [
+              uiEmbed("pin", "Commande inconnue", uiLines("", `> Vouliez-vous dire ${uiCode(`${prefix}${suggestion.name}`)} ?`, uiHint(suggestion.description))),
+            ],
+            allowedMentions: { repliedUser: false },
+          })
+          .catch(() => undefined)
+      }
+      return
+    }
+
+    if (isOnCooldown(message.author.id)) return
 
     if (message.guild) {
       const blacklistEntry = await getBlockingEntry(message.guild.id, message.author.id).catch(() => null)
@@ -48,7 +84,7 @@ export default {
       const missing = message.member?.permissions.missing(command.permissions)
       if (missing?.length) {
         return message.reply({
-          embeds: [buildErrorEmbed("401 Unauthorized", "> *You are not authorized to execute this command.*")]
+          embeds: [buildErrorEmbed("401 Unauthorized", `> *Permission manquante : ${formatMissingPermissions(missing)}.*`)],
         })
       }
     }
@@ -57,7 +93,9 @@ export default {
       await command.execute(client, message, args)
     } catch (error) {
       console.error(`Erreur lors de l'exécution de ${commandName}:`, error)
-      await message.reply({embeds: [buildErrorEmbed("500 Internal Server Error", "> *An error occurred while executing this command.*\n\`\`\`\n" + error + "\n\`\`\`")]})
+      await message
+        .reply({ embeds: [buildErrorEmbed("500 Internal Server Error", "> *Une erreur est survenue pendant l'exécution de la commande.*\n```\n" + error + "\n```")] })
+        .catch(() => undefined)
     }
   },
 }
