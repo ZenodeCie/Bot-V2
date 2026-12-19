@@ -35,11 +35,25 @@ import {
   type TemplateTarget,
 } from "./schema.js"
 import { buildMessagePayload, contextFromMember } from "./messages.js"
+import {
+  addClearRow,
+  addHeader,
+  addToggleHeader,
+  addToggleRow,
+  stateAccent,
+  toggleButton,
+  uiChannel,
+  uiCode,
+  uiField,
+  uiHint,
+  uiLines,
+  uiSection,
+  uiStatus,
+} from "../ui.js"
 import { colorPickerLabel, hexToRgb, modalWithRaw, readColorPicker, rgbToHex } from "../v2Components.js"
-import { appEmojiComponent, appEmojiHeading, appEmojiOrFallback, appEmojiText, type AppEmojiName } from "../appEmojis.js"
+import { appEmojiOrFallback, type AppEmojiName } from "../appEmojis.js"
 
 export const COMPONENTS_V2_FLAGS = MessageFlags.IsComponentsV2
-const CONTAINER_ACCENT = 0x36373e
 
 const VIEW_LABELS: Record<AeroportView, string> = {
   home: "Accueil",
@@ -47,10 +61,6 @@ const VIEW_LABELS: Record<AeroportView, string> = {
   departure: "Départ",
   dm: "Message privé",
   autoroles: "Autoroles",
-}
-
-function onOff(enabled: boolean): string {
-  return `${appEmojiText("power")} ${enabled ? "Activé" : "Désactivé"}`
 }
 
 function previewText(value: string, max = 80): string {
@@ -61,10 +71,6 @@ function previewText(value: string, max = 80): string {
 
 function clipLabel(value: string, max = 100): string {
   return value.length <= max ? value : `${value.slice(0, max - 1)}…`
-}
-
-function channelMention(channelId: string | null): string {
-  return channelId ? `<#${channelId}>` : "Aucun"
 }
 
 async function requireManageGuild(interaction: Interaction): Promise<boolean> {
@@ -101,108 +107,65 @@ function addViewSelect(container: ContainerBuilder, view: AeroportView): void {
 }
 
 function buildHomeContainer(config: AeroportConfig): ContainerBuilder[] {
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(appEmojiHeading("people", "Aéroport")))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
-  container.addTextDisplayComponents((t) =>
-    t.setContent(
-      `> *Messages d'arrivée et de départ des membres, message privé et autoroles.*\n\n` +
-        `> ${appEmojiText("add")} **Arrivée :** ${onOff(config.arrival.enabled)} — ${channelMention(config.arrival.channelId)}\n` +
-        `> ${appEmojiText("cancel")} **Départ :** ${onOff(config.departure.enabled)} — ${channelMention(config.departure.channelId)}\n` +
-        `> ${appEmojiText("file")} **MP :** ${onOff(config.dm.enabled)}\n` +
-        `> ${appEmojiText("people")} **Autoroles :** ${config.autoroles.length} rôle${config.autoroles.length > 1 ? "s" : ""}\n` +
-        `> ${appEmojiText("people")} **Ignorer les bots :** ${config.ignoreBots ? `${appEmojiText("power")} Oui` : `${appEmojiText("power")} Non`}`
-    )
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
+  const anyEnabled = config.arrival.enabled || config.departure.enabled || config.dm.enabled
+  const container = new ContainerBuilder().setAccentColor(stateAccent(anyEnabled))
+  addHeader(container, "people", "Aéroport", "Arrivées, départs, message privé et autoroles")
   addViewSelect(container, "home")
   container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Activation arrivée**\n> ${onOff(config.arrival.enabled)}`))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("ap_toggle_enabled_arrival")
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.arrival.enabled ? ButtonStyle.Danger : ButtonStyle.Success)
-      )
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Activation départ**\n> ${onOff(config.departure.enabled)}`))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("ap_toggle_enabled_departure")
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.departure.enabled ? ButtonStyle.Danger : ButtonStyle.Success)
-      )
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Message privé**\n> ${onOff(config.dm.enabled)}`))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("ap_toggle_enabled_dm")
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.dm.enabled ? ButtonStyle.Danger : ButtonStyle.Success)
-      )
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) =>
-        t.setContent(
-          `**Ignorer les bots**\n> ${config.ignoreBots ? `Les bots ne déclenchent pas l'aéroport ${appEmojiText("power")}` : `Les bots déclenchent l'aéroport ${appEmojiText("power")}`}`
-        )
-      )
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("ap_toggle_bots")
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.ignoreBots ? ButtonStyle.Success : ButtonStyle.Danger)
-      )
+  container.addTextDisplayComponents((t) => t.setContent(uiSection("file", "Messages")))
+  addToggleRow(container, "Arrivée", config.arrival.enabled, "ap_toggle_enabled_arrival", `Salon : ${uiChannel(config.arrival.channelId)}`)
+  addToggleRow(container, "Départ", config.departure.enabled, "ap_toggle_enabled_departure", `Salon : ${uiChannel(config.departure.channelId)}`)
+  addToggleRow(container, "Message privé", config.dm.enabled, "ap_toggle_enabled_dm", "Envoyé en MP au nouveau membre")
+  addToggleRow(
+    container,
+    "Ignorer les bots",
+    config.ignoreBots,
+    "ap_toggle_bots",
+    config.ignoreBots ? "Les bots ne déclenchent pas l'aéroport" : "Les bots déclenchent l'aéroport"
   )
   container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("file")} **Salon d'arrivée**`))
+  container.addTextDisplayComponents((t) =>
+    t.setContent(
+      uiLines(
+        uiSection("file", "Salons"),
+        uiField(null, "Autoroles", uiCode(`${config.autoroles.length} rôle${config.autoroles.length > 1 ? "s" : ""}`)),
+        uiHint("Choisissez le salon d'arrivée puis celui de départ")
+      )
+    )
+  )
   container.addActionRowComponents((row) =>
     row.setComponents(
       new ChannelSelectMenuBuilder()
         .setCustomId("ap_channel_arrival")
-        .setPlaceholder("Choisir le salon...")
+        .setPlaceholder("Salon d'arrivée...")
         .setMaxValues(1)
         .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
     )
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Retirer le salon d'arrivée**"))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("ap_channel_clear_arrival")
-          .setEmoji(appEmojiComponent("cancel"))
-          .setStyle(ButtonStyle.Danger)
-          .setDisabled(!config.arrival.channelId)
-      )
-  )
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("file")} **Salon de départ**`))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new ChannelSelectMenuBuilder()
         .setCustomId("ap_channel_departure")
-        .setPlaceholder("Choisir le salon...")
+        .setPlaceholder("Salon de départ...")
         .setMaxValues(1)
         .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
     )
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Retirer le salon de départ**"))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("ap_channel_clear_departure")
-          .setEmoji(appEmojiComponent("cancel"))
-          .setStyle(ButtonStyle.Danger)
-          .setDisabled(!config.departure.channelId)
-      )
+  container.addActionRowComponents((row) =>
+    row.setComponents(
+      new ButtonBuilder()
+        .setCustomId("ap_channel_clear_arrival")
+        .setLabel("Retirer l'arrivée")
+        .setEmoji(appEmojiOrFallback("cancel"))
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(!config.arrival.channelId),
+      new ButtonBuilder()
+        .setCustomId("ap_channel_clear_departure")
+        .setLabel("Retirer le départ")
+        .setEmoji(appEmojiOrFallback("cancel"))
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(!config.departure.channelId)
+    )
   )
   return [container]
 }
@@ -212,36 +175,26 @@ function buildFlightContainer(config: AeroportConfig, target: TemplateTarget): C
   const channelId = target === "dm" ? null : config[target].channelId
   const enabled = target === "dm" ? config.dm.enabled : config[target].enabled
   const titleEmoji: AppEmojiName = target === "arrival" ? "add" : target === "departure" ? "cancel" : "file"
+  const subtitles: Record<TemplateTarget, string> = {
+    arrival: "Message publié quand un membre rejoint le serveur",
+    departure: "Message publié quand un membre quitte le serveur",
+    dm: "Message privé envoyé au nouveau membre",
+  }
 
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(appEmojiHeading(titleEmoji, TARGET_LABELS[target])))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
-  container.addTextDisplayComponents((t) =>
-    t.setContent(
-      `> **État :** ${onOff(enabled)}\n` +
-        (target !== "dm" ? `> ${appEmojiText("file")} **Salon :** ${channelMention(channelId)}\n` : "") +
-        `> ${appEmojiText("cog")} **Embed :** ${onOff(template.embed.enabled)}\n` +
-        `> **Titre :** ${previewText(template.embed.title)}\n` +
-        `> **Description :** ${previewText(template.embed.description)}`
-    )
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
+  const container = new ContainerBuilder().setAccentColor(stateAccent(enabled))
+  addToggleHeader(container, {
+    emoji: titleEmoji,
+    title: TARGET_LABELS[target],
+    subtitle: subtitles[target],
+    enabled,
+    customId: `ap_toggle_enabled_${target}`,
+    extra: [target !== "dm" && uiField(null, "Salon", uiChannel(channelId))],
+  })
   addViewSelect(container, target)
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Activation**\n> ${onOff(enabled)}`))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId(`ap_toggle_enabled_${target}`)
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(enabled ? ButtonStyle.Danger : ButtonStyle.Success)
-      )
-  )
 
   if (target !== "dm") {
     container.addSeparatorComponents((s) => s.setDivider(true))
-    container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("file")} **Salon**`))
+    container.addTextDisplayComponents((t) => t.setContent(uiSection("file", "Salon")))
     container.addActionRowComponents((row) =>
       row.setComponents(
         new ChannelSelectMenuBuilder()
@@ -251,16 +204,20 @@ function buildFlightContainer(config: AeroportConfig, target: TemplateTarget): C
           .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
       )
     )
-    container.addSectionComponents((sectionBuilder) =>
-      sectionBuilder
-        .addTextDisplayComponents((t) => t.setContent("**Retirer le salon**"))
-        .setButtonAccessory((btn) =>
-          btn.setCustomId(`ap_channel_clear_${target}`).setEmoji(appEmojiComponent("cancel")).setStyle(ButtonStyle.Danger).setDisabled(!channelId)
-        )
-    )
+    addClearRow(container, "Retirer le salon configuré", `ap_channel_clear_${target}`, !channelId)
   }
 
   container.addSeparatorComponents((s) => s.setDivider(true))
+  container.addTextDisplayComponents((t) =>
+    t.setContent(
+      uiLines(
+        uiSection("cog", "Contenu"),
+        uiField(null, "Embed", uiStatus(template.embed.enabled)),
+        uiField(null, "Titre", previewText(template.embed.title)),
+        uiHint(previewText(template.embed.description, 90))
+      )
+    )
+  )
   container.addActionRowComponents((row) =>
     row.setComponents(
       new ButtonBuilder().setCustomId(`ap_edit_msg_${target}`).setEmoji(appEmojiOrFallback("cog")).setLabel("Message").setStyle(ButtonStyle.Secondary),
@@ -270,23 +227,13 @@ function buildFlightContainer(config: AeroportConfig, target: TemplateTarget): C
   )
   container.addActionRowComponents((row) =>
     row.setComponents(
-      new ButtonBuilder()
-        .setCustomId(`ap_toggle_embed_${target}`)
-        .setLabel(template.embed.enabled ? "Embed activé" : "Embed désactivé")
-        .setEmoji(appEmojiOrFallback("power"))
-        .setStyle(template.embed.enabled ? ButtonStyle.Success : ButtonStyle.Secondary),
-      new ButtonBuilder()
-        .setCustomId(`ap_toggle_author_${target}`)
-        .setLabel(template.embed.author ? "Auteur activé" : "Auteur désactivé")
-        .setStyle(template.embed.author ? ButtonStyle.Success : ButtonStyle.Secondary),
-      new ButtonBuilder()
-        .setCustomId(`ap_toggle_timestamp_${target}`)
-        .setLabel(template.embed.timestamp ? "Date activée" : "Date désactivée")
-        .setStyle(template.embed.timestamp ? ButtonStyle.Success : ButtonStyle.Secondary)
+      toggleButton(new ButtonBuilder(), `ap_toggle_embed_${target}`, template.embed.enabled).setLabel("Embed"),
+      toggleButton(new ButtonBuilder(), `ap_toggle_author_${target}`, template.embed.author).setLabel("Auteur"),
+      toggleButton(new ButtonBuilder(), `ap_toggle_timestamp_${target}`, template.embed.timestamp).setLabel("Date")
     )
   )
   container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("cog")} **Médias de l'embed**`))
+  container.addTextDisplayComponents((t) => t.setContent(uiSection("pin", "Médias de l'embed")))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new StringSelectMenuBuilder()
@@ -333,30 +280,28 @@ function buildFlightContainer(config: AeroportConfig, target: TemplateTarget): C
 }
 
 function buildAutorolesContainer(guild: Guild, config: AeroportConfig): ContainerBuilder[] {
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(appEmojiHeading("people", "Autoroles")))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
-  const lines =
-    config.autoroles.length > 0
-      ? config.autoroles.map((id) => {
-          const role = guild.roles.cache.get(id)
-          return role ? `> ${role}` : `> \`${id}\` *(introuvable)*`
-        }).join("\n")
-      : "> *Aucun rôle n'est attribué à l'arrivée.*"
-  container.addTextDisplayComponents((t) =>
-    t.setContent(`> *Ces rôles sont donnés automatiquement à l'arrivée d'un membre.*\n\n${lines}`)
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
+  const container = new ContainerBuilder().setAccentColor(stateAccent(config.autoroles.length > 0))
+  addHeader(container, "people", "Autoroles", "Rôles donnés automatiquement à l'arrivée d'un membre")
   addViewSelect(container, "autoroles")
   container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("people")} **Ajouter des rôles**`))
+  const lines =
+    config.autoroles.length > 0
+      ? config.autoroles
+          .map((id) => {
+            const role = guild.roles.cache.get(id)
+            return role ? `> ${role}` : `> ${uiCode(id)} *(introuvable)*`
+          })
+          .join("\n")
+      : uiHint("Aucun rôle n'est attribué à l'arrivée — ajoutez-en ci-dessous")
+  container.addTextDisplayComponents((t) =>
+    t.setContent(uiLines(uiSection("people", `Rôles attribués ${uiCode(config.autoroles.length)}`), lines))
+  )
   container.addActionRowComponents((row) =>
     row.setComponents(
       new RoleSelectMenuBuilder().setCustomId("ap_autorole_add").setPlaceholder("Ajouter des rôles...").setMinValues(1).setMaxValues(5)
     )
   )
   if (config.autoroles.length > 0) {
-    container.addTextDisplayComponents((t) => t.setContent("**Retirer des rôles**"))
     container.addActionRowComponents((row) =>
       row.setComponents(
         new StringSelectMenuBuilder()
