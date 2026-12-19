@@ -1,4 +1,5 @@
-import { appEmojiHeading, appEmojiText, type AppEmojiName } from "./appEmojis.js"
+import { ButtonStyle, type ButtonBuilder, type ContainerBuilder } from "discord.js"
+import { appEmojiComponent, appEmojiHeading, appEmojiText, type AppEmojiName } from "./appEmojis.js"
 
 /**
  * Kit visuel partagé des panneaux Components V2 : mêmes en-têtes, statuts, lignes et
@@ -35,9 +36,9 @@ export function uiField(emoji: AppEmojiName | null, label: string, value: string
   return `> ${emoji ? `${appEmojiText(emoji)} ` : ""}**${label}** : ${value}`
 }
 
-/** Concatène des lignes en ignorant les valeurs vides (`false`, `null`, `""`). */
+/** Concatène des lignes ; `false`/`null`/`undefined` sont ignorés, `""` donne une ligne vide. */
 export function uiLines(...lines: Array<string | false | null | undefined>): string {
-  return lines.filter((line): line is string => Boolean(line)).join("\n")
+  return lines.filter((line): line is string => typeof line === "string").join("\n")
 }
 
 /** Petite note grise en bas de bloc. */
@@ -93,4 +94,82 @@ export function uiProgress(value: number, max: number, width = 10): string {
   const ratio = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0
   const filled = Math.round(ratio * width)
   return `\`${"▰".repeat(filled)}${"▱".repeat(width - filled)}\` ${Math.round(ratio * 100)}%`
+}
+
+// ---------------------------------------------------------------------------
+// Briques de container (mêmes patterns dans tous les panneaux)
+// ---------------------------------------------------------------------------
+
+export interface UiToggleHeader {
+  emoji: AppEmojiName
+  title: string
+  subtitle: string
+  enabled: boolean
+  customId: string
+  /** Lignes supplémentaires sous l'état (résumé rapide). */
+  extra?: Array<string | false | null | undefined>
+}
+
+/** En-tête + état du module + bouton Activer/Désactiver en accessoire, puis séparateur. */
+export function addToggleHeader(container: ContainerBuilder, header: UiToggleHeader): ContainerBuilder {
+  container.addSectionComponents((section) =>
+    section
+      .addTextDisplayComponents((t) =>
+        t.setContent(
+          uiLines(uiHeader(header.emoji, header.title, header.subtitle), "", uiField(null, "État", uiStatus(header.enabled)), ...(header.extra ?? []))
+        )
+      )
+      .setButtonAccessory((btn) =>
+        btn
+          .setCustomId(header.customId)
+          .setLabel(header.enabled ? "Désactiver" : "Activer")
+          .setEmoji(appEmojiComponent("power"))
+          .setStyle(header.enabled ? ButtonStyle.Danger : ButtonStyle.Success)
+      )
+  )
+  return container.addSeparatorComponents((s) => s.setDivider(true))
+}
+
+/** En-tête simple (sans interrupteur), puis séparateur. */
+export function addHeader(container: ContainerBuilder, emoji: AppEmojiName, title: string, subtitle?: string): ContainerBuilder {
+  container.addTextDisplayComponents((t) => t.setContent(uiHeader(emoji, title, subtitle)))
+  return container.addSeparatorComponents((s) => s.setDivider(true))
+}
+
+/** Ligne texte + bouton « Modifier » en accessoire. */
+export function addEditRow(container: ContainerBuilder, content: string, customId: string, label = "Modifier"): ContainerBuilder {
+  return container.addSectionComponents((section) =>
+    section
+      .addTextDisplayComponents((t) => t.setContent(content))
+      .setButtonAccessory((btn) => btn.setCustomId(customId).setLabel(label).setStyle(ButtonStyle.Secondary))
+  )
+}
+
+/** Bouton interrupteur Oui/Non homogène. */
+export function toggleButton(btn: ButtonBuilder, customId: string, enabled: boolean): ButtonBuilder {
+  return btn
+    .setCustomId(customId)
+    .setLabel(enabled ? "Activé" : "Désactivé")
+    .setEmoji(appEmojiComponent(enabled ? "check" : "cancel"))
+    .setStyle(enabled ? ButtonStyle.Success : ButtonStyle.Secondary)
+}
+
+/** Ligne « option booléenne » : libellé + Oui/Non + note, interrupteur en accessoire. */
+export function addToggleRow(container: ContainerBuilder, label: string, enabled: boolean, customId: string, hint?: string): ContainerBuilder {
+  return container.addSectionComponents((section) =>
+    section
+      .addTextDisplayComponents((t) => t.setContent(uiLines(uiField(null, label, uiYesNo(enabled)), hint && uiHint(hint))))
+      .setButtonAccessory((btn) => toggleButton(btn, customId, enabled))
+  )
+}
+
+/** Ligne « retirer » discrète (bouton gris désactivé si rien à retirer). */
+export function addClearRow(container: ContainerBuilder, hint: string, customId: string, disabled: boolean): ContainerBuilder {
+  return container.addSectionComponents((section) =>
+    section
+      .addTextDisplayComponents((t) => t.setContent(uiHint(hint)))
+      .setButtonAccessory((btn) =>
+        btn.setCustomId(customId).setEmoji(appEmojiComponent("cancel")).setStyle(ButtonStyle.Secondary).setDisabled(disabled)
+      )
+  )
 }
