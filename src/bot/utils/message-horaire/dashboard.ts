@@ -18,7 +18,7 @@ import {
   type MessageComponentInteraction,
 } from "discord.js"
 import { colors } from "../../config.js"
-import { appEmojiComponent, appEmojiHeading, appEmojiOrFallback, appEmojiText, type AppEmojiName } from "../appEmojis.js"
+import { appEmojiComponent, appEmojiOrFallback, appEmojiText, type AppEmojiName } from "../appEmojis.js"
 import formatTime from "../formatTime.js"
 import parseTime from "../parseTime.js"
 import {
@@ -56,6 +56,7 @@ import {
   uiHint,
   uiLines,
   uiSection,
+  uiEmbed,
 } from "../ui.js"
 import { colorPickerLabel, hexToRgb, modalWithRaw, readColorPicker, rgbToHex } from "../v2Components.js"
 
@@ -104,9 +105,7 @@ export function buildMessageHoraireEmbed(
   desc: string,
   color: `#${string}` | null = colors.prime
 ): EmbedBuilder {
-  const embed = new EmbedBuilder().setTitle(" ").setDescription(`${appEmojiHeading(name, title)}\n${desc}`)
-  if (color) embed.setColor(color)
-  return embed
+  return uiEmbed(name, title, desc, { color })
 }
 
 async function requireManageGuild(interaction: Interaction): Promise<boolean> {
