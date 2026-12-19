@@ -1,6 +1,7 @@
-import { EmbedBuilder, type Client, type ColorResolvable } from "discord.js"
+import { EmbedBuilder, type Client } from "discord.js"
 import { colors } from "../../config.js"
-import { appEmojiHeading, type AppEmojiName } from "../appEmojis.js"
+import { type AppEmojiName } from "../appEmojis.js"
+import { uiEmbed } from "../ui.js"
 import { getConfig } from "./schema.js"
 
 export function buildAntiRaidEmbed(
@@ -9,19 +10,11 @@ export function buildAntiRaidEmbed(
   desc: string,
   color: `#${string}` | null = colors.red
 ): EmbedBuilder {
-  const embed = new EmbedBuilder()
-    .setTitle(" ")
-    .setDescription(`${appEmojiHeading(name, title)}\n${desc}`)
-  if (color) embed.setColor(color as ColorResolvable)
-  return embed
+  return uiEmbed(name, title, desc, { color, timestamp: true })
 }
 
 export function buildUserEmbed(name: AppEmojiName, title: string, desc: string, color: `#${string}` | null): EmbedBuilder {
-  const embed = new EmbedBuilder()
-    .setTitle(" ")
-    .setDescription(`${appEmojiHeading(name, title)}\n${desc}`)
-  if (color) embed.setColor(color as ColorResolvable)
-  return embed
+  return uiEmbed(name, title, desc, { color, timestamp: true })
 }
 
 export async function sendLog(client: Client, guildId: string, embed: EmbedBuilder) {
