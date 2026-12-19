@@ -1,4 +1,5 @@
 import type { Client, Message } from "discord.js"
+import { uiHeader, uiNormalize } from "../../utils/ui.js"
 import { ApplicationCommandOptionType, type ChatInputCommandInteraction } from "discord.js"
 import {
   extractReason,
@@ -10,7 +11,7 @@ import {
   resolveTarget,
 } from "../../utils/moderation/helpers.js"
 import { buildNavRow, handlePageNav, type PageRenderResult } from "../../utils/moderation/pagination.js"
-import { appEmojiHeading, appEmojiText } from "../../utils/appEmojis.js"
+import { appEmojiText } from "../../utils/appEmojis.js"
 import { buildBlacklistEmbed, sendBlacklistLog } from "../../utils/blacklist/logs.js"
 import { punishMember } from "../../utils/antiraid/punish.js"
 import { PUNISHMENT_LABELS } from "../../utils/antiraid/schema.js"
@@ -46,10 +47,10 @@ async function renderBlacklistPage(guildId: string, _target: string, page: numbe
   const embed = {
     title: " ",
     description:
-      `${appEmojiHeading("cancel", "Blacklist du serveur")}\n` +
+      uiNormalize(`${uiHeader("cancel", "Blacklist du serveur")}\n` +
       `> ***Total :** ${total} utilisateur(s)*\n\n` +
       (lines.join("\n\n") || "> *Aucun utilisateur en blacklist.*") +
-      `\n\n> ***Page :** ${safe + 1}/${totalPages}*`,
+      `\n\n> ***Page :** ${safe + 1}/${totalPages}*`),
     color: 0xe82c20,
   }
 
@@ -188,10 +189,10 @@ export default {
           {
             title: " ",
             description:
-              `${appEmojiHeading("cancel", "Utilisateur ajouté à la blacklist")}\n` +
+              uiNormalize(`${uiHeader("cancel", "Utilisateur ajouté à la blacklist")}\n` +
               `> ***Utilisateur :** <@${target.id}> (\`${target.id}\`)*\n` +
               `> ***Raison :** ${reason}*` +
-              sanctionNote,
+              sanctionNote),
             color: 0xe82c20,
           },
         ],
