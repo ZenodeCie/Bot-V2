@@ -15,7 +15,7 @@ import {
   type MessageComponentInteraction,
 } from "discord.js"
 import { colors } from "../../config.js"
-import { appEmojiHeading, type AppEmojiName } from "../appEmojis.js"
+import { type AppEmojiName } from "../appEmojis.js"
 import { handleAcceptInteraction, publishRules, republishIfPublished } from "./engine.js"
 import { clampDescription, clampTitle, getConfig, updateConfig, type RulesConfig } from "./schema.js"
 import {
@@ -31,6 +31,7 @@ import {
   uiLines,
   uiRole,
   uiSection,
+  uiEmbed,
 } from "../ui.js"
 
 export const COMPONENTS_V2_FLAGS = MessageFlags.IsComponentsV2
@@ -47,9 +48,7 @@ export function buildRulesEmbed(
   desc: string,
   color: `#${string}` | null = colors.prime
 ): EmbedBuilder {
-  const embed = new EmbedBuilder().setTitle(" ").setDescription(`${appEmojiHeading(name, title)}\n${desc}`)
-  if (color) embed.setColor(color)
-  return embed
+  return uiEmbed(name, title, desc, { color })
 }
 
 async function requireManageGuild(interaction: Interaction): Promise<boolean> {
