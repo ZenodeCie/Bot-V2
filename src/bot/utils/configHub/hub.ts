@@ -2,6 +2,7 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  ComponentType,
   ContainerBuilder,
   StringSelectMenuBuilder,
   type ActionRowBuilder as ActionRowBuilderType,
@@ -19,15 +20,22 @@ import {
   configReplyPayload,
   configUpdatePayload,
   CONTAINER_ACCENT,
+  panelOverflowActions,
+  supportOverflowAction,
   type HubComponents,
 } from "./components.js"
 import {
   CFG_AR_SELECT,
   CFG_BACK,
   CFG_BACK_AR,
+  CFG_CLOSE,
+  CFG_HUB_REFRESH,
   CFG_MODULE_SELECT,
+  CFG_REFRESH_AR_PREFIX,
+  CFG_REFRESH_PREFIX,
   isConfigHubCustomId,
 } from "./constants.js"
+import { overflowMenu } from "../v2Components.js"
 import { handleGeneralInteraction } from "./panels/general.js"
 import { handleModerationPanelInteraction } from "./panels/moderation.js"
 import { handlePartenariatPanelInteraction } from "./panels/partenariat.js"
@@ -49,18 +57,15 @@ function toSelectEmoji(name: AppEmojiName): { id: string } | string {
   return appEmojiOrFallback(name)
 }
 
-export function buildMainHubContainer(client: Client): ContainerBuilder[] {
+export function buildMainHubContainer(client: Client): HubComponents {
   const entries = getAvailableEntries(client)
   const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
   container.addTextDisplayComponents((t) => t.setContent(appEmojiHeading("settings", "Configuration")))
   container.addSeparatorComponents((s) => s.setSpacing(1))
-  container.addTextDisplayComponents((t) =>
-    t.setContent(
-      `> *Configurez tous les modules du bot depuis ce panneau.*\n` +
-        `> *Sélectionnez un module ci-dessous pour ouvrir sa configuration.*\n\n` +
-        `> ${appEmojiText("cog")} **Modules disponibles :** \`${entries.length}\``
-    )
-  )
+  const intro =
+    `> *Configurez tous les modules du bot depuis ce panneau.*\n` +
+    `> *Sélectionnez un module ci-dessous pour ouvrir sa configuration.*\n\n` +
+    `> ${appEmojiText("cog")} **Modules disponibles :** \`${entries.length}\``
   container.addSeparatorComponents((s) => s.setDivider(true))
   container.addActionRowComponents((row) =>
     row.setComponents(
@@ -77,10 +82,30 @@ export function buildMainHubContainer(client: Client): ContainerBuilder[] {
         )
     )
   )
-  return [container]
+  return [withIntroSection(container, intro)]
 }
 
-export function buildAntiRaidHubContainer(client: Client): ContainerBuilder[] {
+/**
+ * Insère, sous le titre, une Section (texte + Overflow Menu en accessoire).
+ * Le builder discord.js ne connaît pas l'Overflow Menu : on passe par le JSON.
+ */
+function withIntroSection(container: ContainerBuilder, intro: string) {
+  const json = container.toJSON()
+  const section = {
+    type: ComponentType.Section,
+    components: [{ type: ComponentType.TextDisplay, content: intro }],
+    accessory: overflowMenu([
+      { label: "Panneau", actions: [{ customId: CFG_HUB_REFRESH, label: "Rafraîchir", description: "Recharger la liste des modules" }, ...panelOverflowActions({}).slice(-1)] },
+      { actions: [supportOverflowAction()] },
+    ]).toJSON(),
+  }
+  const components = [...json.components] as unknown[]
+  components.splice(2, 0, section)
+  const result = { ...json, components }
+  return { toJSON: () => result }
+}
+
+export function buildAntiRaidHubContainer(client: Client): HubComponents {
   if (!client.enabledModules.has("ModerationAvancee")) return buildMainHubContainer(client)
 
   const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
@@ -127,7 +152,7 @@ async function openModulePanel(
   backId: string
 ): Promise<HubComponents> {
   const panels = await entry.openPanel({ client, guild })
-  return appendBackButton(panels, backId)
+  return appendBackButton(panels, backId, `${CFG_REFRESH_PREFIX}${entry.id}`)
 }
 
 export async function buildModulePanelById(
@@ -151,7 +176,7 @@ export async function buildAntiRaidSectionPanel(
   panelId: AntiRaidPanelId
 ): Promise<HubComponents> {
   const panels = await openAntiRaidPanel(client, guild, panelId)
-  return appendBackButton(panels, CFG_BACK_AR)
+  return appendBackButton(panels, CFG_BACK_AR, `${CFG_REFRESH_AR_PREFIX}${panelId}`)
 }
 
 async function updateHub(interaction: MessageComponentInteraction, client: Client) {
@@ -174,8 +199,28 @@ export async function handleConfigHubInteraction(client: Client, interaction: In
 
   const guild = interaction.guild!
 
-  if (interaction.customId === CFG_BACK) {
+  if (interaction.customId === CFG_BACK || interaction.customId === CFG_HUB_REFRESH) {
     await updateHub(interaction, client)
+    return true
+  }
+
+  if (interaction.customId === CFG_CLOSE) {
+    await interaction.deferUpdate()
+    await interaction.deleteReply().catch(() => undefined)
+    return true
+  }
+
+  if (interaction.customId.startsWith(CFG_REFRESH_PREFIX)) {
+    const panels = await buildModulePanelById(client, guild, interaction.customId.slice(CFG_REFRESH_PREFIX.length))
+    if (panels) await interaction.update(configUpdatePayload(panels))
+    else await updateHub(interaction, client)
+    return true
+  }
+
+  if (interaction.customId.startsWith(CFG_REFRESH_AR_PREFIX)) {
+    const panelId = interaction.customId.slice(CFG_REFRESH_AR_PREFIX.length)
+    if (!isAntiRaidPanelId(panelId)) return true
+    await interaction.update(configUpdatePayload(await buildAntiRaidSectionPanel(client, guild, panelId)))
     return true
   }
 
