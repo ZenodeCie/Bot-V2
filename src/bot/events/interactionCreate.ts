@@ -4,6 +4,7 @@ import buildErrorEmbed from "../utils/errorEmbed.js"
 import { guardConfigHubInteraction } from "../utils/configHub/access.js"
 import { argsFromSlash, asCommandMessage, resolveSlashCommand } from "../utils/slash.js"
 import { getBlockingEntry } from "../utils/blacklist/engine.js"
+import { formatMissingPermissions } from "../utils/commandUx.js"
 
 export default {
   name: "interactionCreate",
@@ -31,7 +32,7 @@ export default {
         const missing = interaction.memberPermissions?.missing(command.permissions)
         if (missing?.length) {
           return interaction.reply({
-            embeds: [buildErrorEmbed("401 Unauthorized", "> *You are not authorized to execute this command.*")],
+            embeds: [buildErrorEmbed("401 Unauthorized", `> *Permission manquante : ${formatMissingPermissions(missing)}.*`)],
             flags: MessageFlags.Ephemeral,
           })
         }
@@ -47,10 +48,10 @@ export default {
       } catch (error) {
         console.error(`Erreur lors de l'exécution de /${command.name}:`, error)
         const payload = {
-          embeds: [buildErrorEmbed("500 Internal Server Error", "> *An error occurred while executing this command.*\n```\n" + error + "\n```")],
+          embeds: [buildErrorEmbed("500 Internal Server Error", "> *Une erreur est survenue pendant l'exécution de la commande.*\n```\n" + error + "\n```")],
         }
-        if (interaction.replied || interaction.deferred) await interaction.followUp({ ...payload, flags: MessageFlags.Ephemeral })
-        else await interaction.reply({ ...payload, flags: MessageFlags.Ephemeral })
+        const send = interaction.replied || interaction.deferred ? interaction.followUp.bind(interaction) : interaction.reply.bind(interaction)
+        await send({ ...payload, flags: MessageFlags.Ephemeral }).catch(() => undefined)
       }
       return
     }
