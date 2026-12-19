@@ -15,7 +15,7 @@ import {
   type MessageComponentInteraction,
 } from "discord.js"
 import { colors } from "../../config.js"
-import { appEmojiHeading, type AppEmojiName } from "../appEmojis.js"
+import { type AppEmojiName } from "../appEmojis.js"
 import formatTime from "../formatTime.js"
 import {
   addClearRow,
@@ -29,6 +29,7 @@ import {
   uiLines,
   uiRole,
   uiSection,
+  uiEmbed,
 } from "../ui.js"
 import parseTime from "../parseTime.js"
 import { handleChallengeInteraction } from "./engine.js"
@@ -53,9 +54,7 @@ export function buildCaptchaEmbed(
   desc: string,
   color: `#${string}` | null = colors.prime
 ): EmbedBuilder {
-  const embed = new EmbedBuilder().setTitle(" ").setDescription(`${appEmojiHeading(name, title)}\n${desc}`)
-  if (color) embed.setColor(color)
-  return embed
+  return uiEmbed(name, title, desc, { color })
 }
 
 async function requireManageGuild(interaction: Interaction): Promise<boolean> {
