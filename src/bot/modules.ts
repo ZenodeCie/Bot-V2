@@ -14,7 +14,7 @@ export const MODULE_LOAD_MAP: Record<string, ModuleLoadSpec> = {
     eventGlobs: ["events/ready.js", "events/messageCreate.js", "events/interactionCreate.js", "events/guildCreate.js"],
   },
   Utilities: {
-    commandGlobs: ["commands/utils/userinfo.js", "commands/utils/emoji.js"],
+    commandGlobs: ["commands/utils/userinfo.js", "commands/utils/emoji.js", "commands/utils/serverinfo.js"],
     eventGlobs: [],
   },
   Moderation: {
