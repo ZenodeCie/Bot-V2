@@ -1,9 +1,17 @@
 import { ActionRowBuilder, ButtonBuilder, ContainerBuilder, MessageFlags } from "discord.js"
 import { appEmojiHeading, type AppEmojiName } from "../appEmojis.js"
+import { UI_ACCENT } from "../ui.js"
 
 export const COMPONENTS_V2_FLAGS = MessageFlags.IsComponentsV2
 
 export const CONTAINER_ACCENT = 0x36373e
+
+/** Couleur de bordure déduite de l’icône : erreur en rouge, succès en vert, le reste neutre. */
+function noticeAccent(emojiKey: AppEmojiName): number {
+  if (emojiKey === "cancel") return UI_ACCENT.danger
+  if (emojiKey === "check") return UI_ACCENT.on
+  return CONTAINER_ACCENT
+}
 
 export function buildNoticeContainer(
   emojiKey: AppEmojiName,
@@ -11,12 +19,8 @@ export function buildNoticeContainer(
   body: string,
   rows: ActionRowBuilder<ButtonBuilder>[] = []
 ): ContainerBuilder[] {
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(appEmojiHeading(emojiKey, title)))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
-  if (body) {
-    container.addTextDisplayComponents((t) => t.setContent(body))
-  }
+  const container = new ContainerBuilder().setAccentColor(noticeAccent(emojiKey))
+  container.addTextDisplayComponents((t) => t.setContent(body ? `${appEmojiHeading(emojiKey, title)}\n${body}` : appEmojiHeading(emojiKey, title)))
   if (rows.length > 0) {
     container.addSeparatorComponents((s) => s.setDivider(true))
     container.addActionRowComponents(...rows)
