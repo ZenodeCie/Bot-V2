@@ -37,12 +37,12 @@ import {
   getJob,
   hasSendablePayload,
   listJobs,
-  parseOptionalColor,
   updateConfig,
   updateJob,
   type MessageHoraireConfig,
   type MessageHoraireJob,
 } from "./schema.js"
+import { colorPickerLabel, hexToRgb, modalWithRaw, readColorPicker, rgbToHex } from "../v2Components.js"
 
 export const COMPONENTS_V2_FLAGS = MessageFlags.IsComponentsV2
 const CONTAINER_ACCENT = 0x36373e
@@ -343,7 +343,7 @@ function buildContentModal(job: MessageHoraireJob): ModalBuilder {
     .addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(input))
 }
 
-function buildEmbedModal(job: MessageHoraireJob): ModalBuilder {
+function buildEmbedModal(job: MessageHoraireJob) {
   const title = new TextInputBuilder()
     .setCustomId("title")
     .setLabel("Titre")
@@ -358,22 +358,20 @@ function buildEmbedModal(job: MessageHoraireJob): ModalBuilder {
     .setRequired(false)
     .setMaxLength(4000)
     .setValue(job.embed.description.slice(0, 4000))
-  const color = new TextInputBuilder()
-    .setCustomId("color")
-    .setLabel("Couleur (#RRGGBB)")
-    .setStyle(TextInputStyle.Short)
-    .setRequired(false)
-    .setMaxLength(7)
-    .setPlaceholder("#5865f2")
-    .setValue(job.embed.color ?? "")
-  return new ModalBuilder()
+  const color = colorPickerLabel({
+    customId: "color",
+    label: "Couleur de l'embed",
+    description: "Laisser vide pour la couleur par défaut",
+    defaultColor: hexToRgb(job.embed.color),
+  })
+  const modal = new ModalBuilder()
     .setCustomId(`mh_modal_embed:${job.id}`)
     .setTitle("Embed")
     .addComponents(
       new ActionRowBuilder<TextInputBuilder>().addComponents(title),
-      new ActionRowBuilder<TextInputBuilder>().addComponents(description),
-      new ActionRowBuilder<TextInputBuilder>().addComponents(color)
+      new ActionRowBuilder<TextInputBuilder>().addComponents(description)
     )
+  return modalWithRaw(modal, [color], "end")
 }
 
 async function refreshPanel(
@@ -567,15 +565,8 @@ export async function handleMessageHoraireInteraction(client: Client, interactio
       }
       const title = clampTitle(interaction.fields.getTextInputValue("title"))
       const description = clampDescription(interaction.fields.getTextInputValue("description"))
-      const colorRaw = interaction.fields.getTextInputValue("color").trim()
-      const color = colorRaw ? parseOptionalColor(colorRaw) : null
-      if (colorRaw && !color) {
-        await interaction.reply({
-          content: "> *Couleur invalide. Utilisez un hex `#RRGGBB`.*",
-          flags: MessageFlags.Ephemeral,
-        })
-        return true
-      }
+      const picked = readColorPicker(interaction, "color")
+      const color = picked === undefined ? job.embed.color : picked === null ? null : rgbToHex(picked)
       const embed = {
         enabled: job.embed.enabled || Boolean(title || description),
         title,
