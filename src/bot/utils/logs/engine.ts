@@ -4,7 +4,6 @@ import {
   EmbedBuilder,
   type Client,
   type Collection,
-  type ColorResolvable,
   type Emoji,
   type Guild,
   type GuildAuditLogsEntry,
@@ -25,7 +24,8 @@ import {
   type VoiceState,
 } from "discord.js"
 import { colors } from "../../config.js"
-import { appEmojiHeading, type AppEmojiName } from "../appEmojis.js"
+import { type AppEmojiName } from "../appEmojis.js"
+import { uiEmbed } from "../ui.js"
 import formatTime from "../formatTime.js"
 import { getConfig, type EventKey, type LogsConfig } from "./schema.js"
 
@@ -52,9 +52,7 @@ export function buildLogEmbed(
   desc: string,
   color: `#${string}` | null = colors.prime
 ): EmbedBuilder {
-  const embed = new EmbedBuilder().setTitle(" ").setDescription(`${appEmojiHeading(name, title)}\n${desc}`)
-  if (color) embed.setColor(color as ColorResolvable)
-  return embed
+  return uiEmbed(name, title, desc, { color, timestamp: true })
 }
 
 export async function sendLog(
