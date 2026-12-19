@@ -1,6 +1,5 @@
 import {
   ActionRowBuilder,
-  ButtonStyle,
   ChannelSelectMenuBuilder,
   ChannelType,
   ContainerBuilder,
@@ -16,14 +15,27 @@ import {
   type MessageComponentInteraction,
 } from "discord.js"
 import { colors } from "../../config.js"
-import { appEmojiComponent, appEmojiHeading, appEmojiOrFallback, appEmojiText, type AppEmojiName } from "../appEmojis.js"
+import { type AppEmojiName } from "../appEmojis.js"
 import formatTime from "../formatTime.js"
+import {
+  addClearRow,
+  addEditRow,
+  addToggleHeader,
+  addToggleRow,
+  stateAccent,
+  uiChannel,
+  uiCode,
+  uiField,
+  uiLines,
+  uiRole,
+  uiSection,
+  uiEmbed,
+} from "../ui.js"
 import parseTime from "../parseTime.js"
 import { handleChallengeInteraction } from "./engine.js"
 import { getConfig, updateConfig, type CaptchaConfig } from "./schema.js"
 
 export const COMPONENTS_V2_FLAGS = MessageFlags.IsComponentsV2
-const CONTAINER_ACCENT = 0x36373e
 const MIN_TIMEOUT = 30 * 1000
 const MAX_TIMEOUT = 24 * 60 * 60 * 1000
 const MIN_ATTEMPTS = 1
@@ -36,31 +48,13 @@ function compactDuration(ms: number): string {
   return `${ms}ms`
 }
 
-function onOff(enabled: boolean): string {
-  return enabled ? `${appEmojiText("power")} Activé` : `${appEmojiText("power")} Désactivé`
-}
-
-function yesNo(value: boolean): string {
-  return value ? `${appEmojiText("check")} Oui` : `${appEmojiText("cancel")} Non`
-}
-
-function channelMention(channelId: string | null): string {
-  return channelId ? `<#${channelId}>` : "Aucun"
-}
-
-function roleMention(roleId: string | null): string {
-  return roleId ? `<@&${roleId}>` : "Aucun"
-}
-
 export function buildCaptchaEmbed(
   name: AppEmojiName,
   title: string,
   desc: string,
   color: `#${string}` | null = colors.prime
 ): EmbedBuilder {
-  const embed = new EmbedBuilder().setTitle(" ").setDescription(`${appEmojiHeading(name, title)}\n${desc}`)
-  if (color) embed.setColor(color)
-  return embed
+  return uiEmbed(name, title, desc, { color })
 }
 
 async function requireManageGuild(interaction: Interaction): Promise<boolean> {
@@ -80,34 +74,17 @@ async function requireManageGuild(interaction: Interaction): Promise<boolean> {
 }
 
 export function buildCaptchaContainer(_client: Client, _guild: Guild, config: CaptchaConfig): ContainerBuilder[] {
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(`# ${appEmojiText("check")} 〃 Captcha`))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
+  const container = new ContainerBuilder().setAccentColor(stateAccent(config.enabled))
+  addToggleHeader(container, {
+    emoji: "check",
+    title: "Captcha",
+    subtitle: "Vérification des nouveaux membres par code",
+    enabled: config.enabled,
+    customId: "cp_toggle",
+  })
   container.addTextDisplayComponents((t) =>
-    t.setContent(
-      `> *À l'arrivée, un code est envoyé dans le salon de vérification. Le rôle est donné après succès.*\n\n` +
-        `> **État :** ${onOff(config.enabled)}\n` +
-        `> ${appEmojiText("file")} **Salon :** ${channelMention(config.channelId)}\n` +
-        `> ${appEmojiText("people")} **Rôle :** ${roleMention(config.roleId)}\n` +
-        `> ${appEmojiText("cog")} **Délai :** \`${formatTime(config.timeout)}\`\n` +
-        `> ${appEmojiText("cog")} **Essais :** \`${config.maxAttempts}\`\n` +
-        `> ${appEmojiText("cancel")} **Expulsion :** ${yesNo(config.kickOnFail)}\n` +
-        `> ${appEmojiText("people")} **Ignorer les bots :** ${yesNo(config.ignoreBots)}`
-    )
+    t.setContent(uiLines(uiSection("file", "Salon de vérification"), uiField(null, "Actuel", uiChannel(config.channelId))))
   )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Activation**\n> ${onOff(config.enabled)}`))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("cp_toggle")
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.enabled ? ButtonStyle.Danger : ButtonStyle.Success)
-      )
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("file")} **Salon de vérification**`))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new ChannelSelectMenuBuilder()
@@ -117,63 +94,32 @@ export function buildCaptchaContainer(_client: Client, _guild: Guild, config: Ca
         .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
     )
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Retirer le salon**"))
-      .setButtonAccessory((btn) =>
-        btn.setCustomId("cp_channel_clear").setEmoji(appEmojiComponent("cancel")).setStyle(ButtonStyle.Danger).setDisabled(!config.channelId)
-      )
-  )
+  addClearRow(container, "Retirer le salon configuré", "cp_channel_clear", !config.channelId)
   container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("people")} **Rôle vérifié**`))
+  container.addTextDisplayComponents((t) =>
+    t.setContent(uiLines(uiSection("people", "Rôle vérifié"), uiField(null, "Actuel", uiRole(config.roleId))))
+  )
   container.addActionRowComponents((row) =>
     row.setComponents(new RoleSelectMenuBuilder().setCustomId("cp_role").setPlaceholder("Choisir le rôle...").setMaxValues(1))
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Retirer le rôle**"))
-      .setButtonAccessory((btn) =>
-        btn.setCustomId("cp_role_clear").setEmoji(appEmojiComponent("cancel")).setStyle(ButtonStyle.Danger).setDisabled(!config.roleId)
-      )
-  )
+  addClearRow(container, "Retirer le rôle configuré", "cp_role_clear", !config.roleId)
   container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Délai**\n> \`${formatTime(config.timeout)}\``))
-      .setButtonAccessory((btn) => btn.setCustomId("cp_timeout").setEmoji(appEmojiComponent("cog")).setStyle(ButtonStyle.Secondary))
+  container.addTextDisplayComponents((t) => t.setContent(uiSection("cog", "Règles")))
+  addEditRow(container, uiField(null, "Délai", uiCode(formatTime(config.timeout))), "cp_timeout")
+  addEditRow(container, uiField(null, "Essais", uiCode(config.maxAttempts)), "cp_attempts")
+  addToggleRow(
+    container,
+    "Expulsion en cas d'échec",
+    config.kickOnFail,
+    "cp_kick",
+    config.kickOnFail ? "Le membre est expulsé après le dernier essai" : "Le membre reste sans le rôle"
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Essais**\n> \`${config.maxAttempts}\``))
-      .setButtonAccessory((btn) => btn.setCustomId("cp_attempts").setEmoji(appEmojiComponent("cog")).setStyle(ButtonStyle.Secondary))
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) =>
-        t.setContent(
-          `**Expulsion en cas d'échec**\n> ${config.kickOnFail ? `Le membre est expulsé ${appEmojiText("check")}` : `Le membre reste sans le rôle ${appEmojiText("cancel")}`}`
-        )
-      )
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("cp_kick")
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.kickOnFail ? ButtonStyle.Success : ButtonStyle.Danger)
-      )
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) =>
-        t.setContent(
-          `**Ignorer les bots**\n> ${config.ignoreBots ? `Les bots ne déclenchent pas le captcha ${appEmojiText("check")}` : `Les bots déclenchent le captcha ${appEmojiText("cancel")}`}`
-        )
-      )
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("cp_bots")
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.ignoreBots ? ButtonStyle.Success : ButtonStyle.Danger)
-      )
+  addToggleRow(
+    container,
+    "Ignorer les bots",
+    config.ignoreBots,
+    "cp_bots",
+    config.ignoreBots ? "Les bots ne déclenchent pas le captcha" : "Les bots déclenchent aussi le captcha"
   )
   return [container]
 }

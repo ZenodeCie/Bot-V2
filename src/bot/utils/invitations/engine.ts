@@ -1,6 +1,7 @@
 import { EmbedBuilder, type Client, type Guild, type GuildMember, type Invite, type PartialGuildMember } from "discord.js"
 import { colors } from "../../config.js"
-import { appEmojiHeading, type AppEmojiName } from "../appEmojis.js"
+import { type AppEmojiName } from "../appEmojis.js"
+import { uiEmbed } from "../ui.js"
 import {
   VANITY_CODE,
   getConfig,
@@ -19,9 +20,7 @@ function buildLogEmbed(
   desc: string,
   color: `#${string}` | null = colors.prime
 ): EmbedBuilder {
-  const embed = new EmbedBuilder().setTitle(" ").setDescription(`${appEmojiHeading(name, title)}\n${desc}`)
-  if (color) embed.setColor(color)
-  return embed
+  return uiEmbed(name, title, desc, { color })
 }
 
 const VANITY_KEY = "__vanity__"

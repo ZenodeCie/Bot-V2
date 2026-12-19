@@ -96,12 +96,22 @@ export function formatWarningId(n: number): string {
 // ModerationConfig
 // ---------------------------------------------------------------------------
 
+/** Sanction automatique déclenchée quand un membre atteint `count` avertissements actifs. */
+export interface WarnEscalationRule {
+  count: number
+  action: "TIMEOUT" | "MUTE" | "TEMPMUTE" | "KICK" | "TEMPBAN" | "BAN"
+  duration: number | null
+}
+
 export interface ModerationConfigDoc {
   guildId: string
   logChannelId: string | null
   caseCounter: number
   warningCounter: number
   muteRoleId: string | null
+  /** Jours avant révocation automatique d'un avertissement (0 = jamais). */
+  warnExpiryDays: number
+  warnEscalation: WarnEscalationRule[]
 }
 
 const moderationConfigSchema = new Schema<ModerationConfigDoc>(
@@ -111,6 +121,20 @@ const moderationConfigSchema = new Schema<ModerationConfigDoc>(
     caseCounter: { type: Number, default: 0 },
     warningCounter: { type: Number, default: 0 },
     muteRoleId: { type: String, default: null },
+    warnExpiryDays: { type: Number, default: 0 },
+    warnEscalation: {
+      type: [
+        new Schema(
+          {
+            count: { type: Number, required: true },
+            action: { type: String, required: true },
+            duration: { type: Number, default: null },
+          },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
   },
   { timestamps: true }
 )
@@ -280,7 +304,8 @@ export const TemporarySanction = model<TemporarySanctionDoc>(
 
 export async function getModerationConfig(guildId: string): Promise<ModerationConfigDoc> {
   const doc = await ModerationConfig.findOne({ guildId }).lean()
-  return doc ?? { guildId, logChannelId: null, caseCounter: 0, warningCounter: 0, muteRoleId: null }
+  const defaults = { guildId, logChannelId: null, caseCounter: 0, warningCounter: 0, muteRoleId: null, warnExpiryDays: 0, warnEscalation: [] }
+  return { ...defaults, ...(doc ?? {}) }
 }
 
 export async function nextCaseId(guildId: string): Promise<number> {

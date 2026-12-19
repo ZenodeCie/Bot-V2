@@ -1,6 +1,5 @@
 import {
   ActionRowBuilder,
-  ButtonBuilder,
   ButtonStyle,
   ContainerBuilder,
   ModalBuilder,
@@ -12,11 +11,12 @@ import {
   type ModalSubmitInteraction,
 } from "discord.js"
 import config from "../../../config.js"
-import { appEmojiComponent, appEmojiHeading, appEmojiText } from "../../appEmojis.js"
+import { appEmojiComponent, appEmojiText } from "../../appEmojis.js"
 import buildErrorEmbed from "../../errorEmbed.js"
 import { Guild as GuildModel } from "../../initData.js"
 import { COMPONENTS_V2_FLAGS, CONTAINER_ACCENT } from "../../giveaway/notice.js"
 import { CFG_PREFIX_BTN, CFG_PREFIX_MODAL } from "../constants.js"
+import { uiCode, uiField, uiHeader, uiHint, uiLines, uiSection } from "../../ui.js"
 import { requireAdministrator } from "../access.js"
 
 const MAX_PREFIX_LENGTH = 10
@@ -31,25 +31,25 @@ export async function buildGeneralContainer(_client: Client, guild: Guild): Prom
   }
 
   const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(appEmojiHeading("cog", "Configuration générale")))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
   container.addTextDisplayComponents((t) =>
-    t.setContent(
-      `> *Réglages globaux du bot sur ce serveur.*\n\n` +
-        `> ${appEmojiText("settings")} **Préfixe actuel :** \`${current}\`\n` +
-        `> *Le préfixe s'applique aux commandes texte (ex. \`${current}help\`).*` +
-        `\n\n> *Les commandes slash (\`/config\`, \`/help\`, etc.) ne dépendent pas du préfixe.*`
-    )
+    t.setContent(uiHeader("cog", "Configuration générale", "Réglages globaux du bot sur ce serveur"))
   )
   container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addActionRowComponents((row) =>
-    row.setComponents(
-      new ButtonBuilder()
-        .setCustomId(CFG_PREFIX_BTN)
-        .setLabel("Modifier le préfixe")
-        .setEmoji(appEmojiComponent("settings"))
-        .setStyle(ButtonStyle.Primary)
-    )
+  container.addSectionComponents((section) =>
+    section
+      .addTextDisplayComponents((t) =>
+        t.setContent(
+          uiLines(
+            uiSection("settings", "Préfixe"),
+            uiField(null, "Actuel", uiCode(current)),
+            uiField(null, "Exemple", uiCode(`${current}help`)),
+            uiHint("Les commandes slash (/config, /help…) ne dépendent pas du préfixe")
+          )
+        )
+      )
+      .setButtonAccessory((btn) =>
+        btn.setCustomId(CFG_PREFIX_BTN).setLabel("Modifier").setEmoji(appEmojiComponent("settings")).setStyle(ButtonStyle.Primary)
+      )
   )
   return [container]
 }

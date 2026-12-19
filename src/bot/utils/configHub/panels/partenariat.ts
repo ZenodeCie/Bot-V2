@@ -1,7 +1,5 @@
 import {
   ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
   ChannelSelectMenuBuilder,
   ChannelType,
   ContainerBuilder,
@@ -15,13 +13,12 @@ import {
   type MessageComponentInteraction,
   type ModalSubmitInteraction,
 } from "discord.js"
-import { appEmojiComponent, appEmojiHeading, appEmojiText } from "../../appEmojis.js"
 import buildErrorEmbed from "../../errorEmbed.js"
 import formatTime from "../../formatTime.js"
 import parseTime from "../../parseTime.js"
 import { PartnershipConfig, getConfig as getPartnershipConfig } from "../../partnership/schema.js"
 import { requireAdministrator } from "../access.js"
-import { appendBackButton, configUpdatePayload, COMPONENTS_V2_FLAGS, CONTAINER_ACCENT } from "../components.js"
+import { appendBackButton, configUpdatePayload, COMPONENTS_V2_FLAGS } from "../components.js"
 import {
   CFG_BACK,
   CFG_PART_ANNOUNCE_CHANNEL,
@@ -33,102 +30,68 @@ import {
   CFG_PART_ROLE,
   CFG_PART_TOGGLE,
 } from "../constants.js"
-
-function channelMention(channelId: string | null): string {
-  return channelId ? `<#${channelId}>` : "*Aucun*"
-}
-
-function roleMention(roleId: string | null): string {
-  return roleId ? `<@&${roleId}>` : "*Aucun*"
-}
-
-function onOff(enabled: boolean): string {
-  return enabled ? `${appEmojiText("check")} Activé` : `${appEmojiText("cancel")} Désactivé`
-}
+import { addEditRow, addToggleHeader, stateAccent, uiChannel, uiCode, uiField, uiLines, uiRole, uiSection } from "../../ui.js"
 
 export async function buildPartenariatContainer(_client: Client, guild: Guild): Promise<ContainerBuilder[]> {
   const cfg = await getPartnershipConfig(guild.id)
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(appEmojiHeading("people", "Partenariat")))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
+  const container = new ContainerBuilder().setAccentColor(stateAccent(cfg.enabled))
+  addToggleHeader(container, {
+    emoji: "people",
+    title: "Partenariat",
+    subtitle: "Demandes soumises par les membres, validées par le staff",
+    enabled: cfg.enabled,
+    customId: CFG_PART_TOGGLE,
+  })
+
   container.addTextDisplayComponents((t) =>
     t.setContent(
-      `> *Demandes de partenariat soumises par les membres, validées par le staff.*\n\n` +
-        `> **État :** ${onOff(cfg.enabled)}\n` +
-        `> ${appEmojiText("file")} **Salon de validation :** ${channelMention(cfg.reviewChannel)}\n` +
-        `> ${appEmojiText("file")} **Salon d'annonce :** ${channelMention(cfg.announceChannel)}\n` +
-        `> ${appEmojiText("people")} **Rôle partenaire :** ${roleMention(cfg.partnerRole)}\n` +
-        `> ${appEmojiText("settings")} **Cooldown :** ${cfg.cooldown > 0 ? formatTime(cfg.cooldown) : "—"}\n` +
-        `> ${appEmojiText("settings")} **Membres min. requis :** ${cfg.minMembers > 0 ? cfg.minMembers : "—"}`
+      uiLines(
+        uiSection("file", "Salons"),
+        uiField(null, "Validation (staff)", uiChannel(cfg.reviewChannel)),
+        uiField(null, "Annonce (public)", uiChannel(cfg.announceChannel))
+      )
     )
   )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-
-  container.addSectionComponents((section) =>
-    section
-      .addTextDisplayComponents((t) => t.setContent("**Activer / Désactiver**"))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId(CFG_PART_TOGGLE)
-          .setEmoji(appEmojiComponent(cfg.enabled ? "power" : "check"))
-          .setStyle(cfg.enabled ? ButtonStyle.Danger : ButtonStyle.Success)
-      )
-  )
-
-  container.addSeparatorComponents((s) => s.setSpacing(1))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("file")} **Salon de validation (staff)**`))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new ChannelSelectMenuBuilder()
         .setCustomId(CFG_PART_REVIEW_CHANNEL)
-        .setPlaceholder("Choisir le salon de validation...")
+        .setPlaceholder("Salon de validation (staff)...")
         .setMaxValues(1)
         .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
     )
   )
-
-  container.addSeparatorComponents((s) => s.setSpacing(1))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("file")} **Salon d'annonce (public)**`))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new ChannelSelectMenuBuilder()
         .setCustomId(CFG_PART_ANNOUNCE_CHANNEL)
-        .setPlaceholder("Choisir le salon d'annonce...")
+        .setPlaceholder("Salon d'annonce (public)...")
         .setMaxValues(1)
         .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
     )
   )
 
-  container.addSeparatorComponents((s) => s.setSpacing(1))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("people")} **Rôle attribué au partenaire**`))
+  container.addSeparatorComponents((s) => s.setDivider(true))
+  container.addTextDisplayComponents((t) =>
+    t.setContent(uiLines(uiSection("people", "Rôle partenaire"), uiField(null, "Actuel", uiRole(cfg.partnerRole))))
+  )
   container.addActionRowComponents((row) =>
     row.setComponents(new RoleSelectMenuBuilder().setCustomId(CFG_PART_ROLE).setPlaceholder("Choisir un rôle...").setMaxValues(1))
   )
 
-  container.addSeparatorComponents((s) => s.setSpacing(1))
-  container.addSectionComponents((section) =>
-    section
-      .addTextDisplayComponents((t) =>
-        t.setContent(`**Cooldown entre deux demandes**\n> ${cfg.cooldown > 0 ? formatTime(cfg.cooldown) : "—"}`)
-      )
-      .setButtonAccessory((btn) =>
-        btn.setCustomId(CFG_PART_COOLDOWN_BTN).setLabel("Modifier").setEmoji(appEmojiComponent("settings")).setStyle(ButtonStyle.Secondary)
-      )
+  container.addSeparatorComponents((s) => s.setDivider(true))
+  container.addTextDisplayComponents((t) => t.setContent(uiSection("settings", "Conditions")))
+  addEditRow(
+    container,
+    uiLines(
+      uiField(null, "Cooldown entre deux demandes", cfg.cooldown > 0 ? uiCode(formatTime(cfg.cooldown)) : "*Aucun*")
+    ),
+    CFG_PART_COOLDOWN_BTN
   )
-
-  container.addSeparatorComponents((s) => s.setSpacing(1))
-  container.addSectionComponents((section) =>
-    section
-      .addTextDisplayComponents((t) =>
-        t.setContent(`**Membres minimum requis**\n> ${cfg.minMembers > 0 ? cfg.minMembers : "—"}`)
-      )
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId(CFG_PART_MINMEMBERS_BTN)
-          .setLabel("Modifier")
-          .setEmoji(appEmojiComponent("settings"))
-          .setStyle(ButtonStyle.Secondary)
-      )
+  addEditRow(
+    container,
+    uiField(null, "Membres minimum requis", cfg.minMembers > 0 ? uiCode(cfg.minMembers) : "*Aucun*"),
+    CFG_PART_MINMEMBERS_BTN
   )
 
   return [container]

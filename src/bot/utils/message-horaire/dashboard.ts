@@ -1,5 +1,6 @@
 import {
   ActionRowBuilder,
+  ButtonBuilder,
   ButtonStyle,
   ChannelSelectMenuBuilder,
   ChannelType,
@@ -17,7 +18,7 @@ import {
   type MessageComponentInteraction,
 } from "discord.js"
 import { colors } from "../../config.js"
-import { appEmojiComponent, appEmojiHeading, appEmojiOrFallback, appEmojiText, type AppEmojiName } from "../appEmojis.js"
+import { appEmojiComponent, appEmojiOrFallback, appEmojiText, type AppEmojiName } from "../appEmojis.js"
 import formatTime from "../formatTime.js"
 import parseTime from "../parseTime.js"
 import {
@@ -37,15 +38,29 @@ import {
   getJob,
   hasSendablePayload,
   listJobs,
-  parseOptionalColor,
   updateConfig,
   updateJob,
   type MessageHoraireConfig,
   type MessageHoraireJob,
 } from "./schema.js"
+import {
+  addClearRow,
+  addEditRow,
+  addToggleHeader,
+  addToggleRow,
+  stateAccent,
+  uiChannel,
+  uiCode,
+  uiField,
+  uiHeader,
+  uiHint,
+  uiLines,
+  uiSection,
+  uiEmbed,
+} from "../ui.js"
+import { colorPickerLabel, hexToRgb, modalWithRaw, readColorPicker, rgbToHex } from "../v2Components.js"
 
 export const COMPONENTS_V2_FLAGS = MessageFlags.IsComponentsV2
-const CONTAINER_ACCENT = 0x36373e
 
 function compactDuration(ms: number): string {
   if (ms % 86_400_000 === 0) return `${ms / 86_400_000}d`
@@ -53,14 +68,6 @@ function compactDuration(ms: number): string {
   if (ms % 60_000 === 0) return `${ms / 60_000}m`
   if (ms % 1000 === 0) return `${ms / 1000}s`
   return `${ms}ms`
-}
-
-function onOff(enabled: boolean): string {
-  return enabled ? `${appEmojiText("power")} Activé` : `${appEmojiText("power")} Désactivé`
-}
-
-function channelMention(channelId: string | null): string {
-  return channelId ? `<#${channelId}>` : "*Aucun*"
 }
 
 function truncate(value: string, max: number): string {
@@ -86,9 +93,9 @@ function jobLabel(job: MessageHoraireJob): string {
 }
 
 function formatJobLine(job: MessageHoraireJob): string {
-  return (
-    `> ${onOff(job.enabled)} **${truncate(jobLabel(job), 48)}** — <#${job.channelId}> — ` +
-    `\`${formatTime(job.interval)}\` — <t:${Math.floor(job.nextAt / 1000)}:R>`
+  return uiLines(
+    `> ${appEmojiText(job.enabled ? "check" : "cancel")} **${truncate(jobLabel(job), 48)}** · <#${job.channelId}>`,
+    uiHint(`Toutes les ${formatTime(job.interval)}${job.enabled ? ` · prochain envoi <t:${Math.floor(job.nextAt / 1000)}:R>` : " · en pause"}`)
   )
 }
 
@@ -98,9 +105,7 @@ export function buildMessageHoraireEmbed(
   desc: string,
   color: `#${string}` | null = colors.prime
 ): EmbedBuilder {
-  const embed = new EmbedBuilder().setTitle(" ").setDescription(`${appEmojiHeading(name, title)}\n${desc}`)
-  if (color) embed.setColor(color)
-  return embed
+  return uiEmbed(name, title, desc, { color })
 }
 
 async function requireManageGuild(interaction: Interaction): Promise<boolean> {
@@ -120,24 +125,27 @@ async function requireManageGuild(interaction: Interaction): Promise<boolean> {
 }
 
 function buildHomeContainer(config: MessageHoraireConfig, jobs: MessageHoraireJob[]): ContainerBuilder[] {
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(`# ${appEmojiText("loop")} 〃 Messages horaires`))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
+  const activeCount = jobs.filter((job) => job.enabled).length
+  const container = new ContainerBuilder().setAccentColor(stateAccent(activeCount > 0))
+  container.addSectionComponents((section) =>
+    section
+      .addTextDisplayComponents((t) =>
+        t.setContent(
+          uiLines(
+            uiHeader("loop", "Messages horaires", "Messages ou embeds envoyés régulièrement dans un salon"),
+            "",
+            uiField(null, "Programmés", `${uiCode(jobs.length)} · ${uiCode(`${activeCount} actif${activeCount > 1 ? "s" : ""}`)}`)
+          )
+        )
+      )
+      .setButtonAccessory((btn) =>
+        btn.setCustomId("mh_create").setLabel("Créer").setEmoji(appEmojiComponent("add")).setStyle(ButtonStyle.Success)
+      )
+  )
+  container.addSeparatorComponents((s) => s.setDivider(true))
   container.addTextDisplayComponents((t) =>
-    t.setContent(
-      `> *Programmez vos messages (ou embeds) pour qu'ils soient envoyés régulièrement dans un salon.*\n\n` +
-        `> ${appEmojiText("file")} ***Salon par défaut :** ${channelMention(config.defaultChannelId)}*\n` +
-        `> ${appEmojiText("file")} ***Messages :** \`${jobs.length}\`*`
-    )
+    t.setContent(uiLines(uiSection("file", "Salon par défaut"), uiField(null, "Actuel", uiChannel(config.defaultChannelId))))
   )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Créer un message**\n> Ouvre un formulaire (contenu, intervalle)."))
-      .setButtonAccessory((btn) => btn.setCustomId("mh_create").setEmoji(appEmojiComponent("add")).setStyle(ButtonStyle.Success))
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("file")} **Salon par défaut**`))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new ChannelSelectMenuBuilder()
@@ -147,25 +155,15 @@ function buildHomeContainer(config: MessageHoraireConfig, jobs: MessageHoraireJo
         .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
     )
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Retirer le salon**"))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("mh_channel_clear")
-          .setEmoji(appEmojiComponent("cancel"))
-          .setStyle(ButtonStyle.Danger)
-          .setDisabled(!config.defaultChannelId)
-      )
-  )
+  addClearRow(container, "Retirer le salon par défaut", "mh_channel_clear", !config.defaultChannelId)
   container.addSeparatorComponents((s) => s.setDivider(true))
   if (jobs.length === 0) {
     container.addTextDisplayComponents((t) =>
-      t.setContent(`${appEmojiText("file")} **Messages programmés**\n> *Aucun message horaire.*`)
+      t.setContent(uiLines(uiSection("loop", "Messages programmés"), uiHint("Aucun message horaire — lancez-en un avec « Créer »")))
     )
   } else {
     container.addTextDisplayComponents((t) =>
-      t.setContent(`${appEmojiText("file")} **Messages programmés (${jobs.length})**\n` + jobs.map(formatJobLine).join("\n"))
+      t.setContent(uiLines(uiSection("loop", `Messages programmés ${uiCode(jobs.length)}`), ...jobs.slice(0, 8).map(formatJobLine)))
     )
     container.addActionRowComponents((row) =>
       row.setComponents(
@@ -181,7 +179,7 @@ function buildHomeContainer(config: MessageHoraireConfig, jobs: MessageHoraireJo
                 100
               ),
               value: job.id,
-              emoji: appEmojiOrFallback("power"),
+              emoji: appEmojiOrFallback(job.enabled ? "check" : "cancel"),
             }))
           )
       )
@@ -191,31 +189,20 @@ function buildHomeContainer(config: MessageHoraireConfig, jobs: MessageHoraireJo
 }
 
 function buildJobContainer(job: MessageHoraireJob): ContainerBuilder[] {
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(`# ${appEmojiText("loop")} 〃 Message horaire`))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
+  const container = new ContainerBuilder().setAccentColor(stateAccent(job.enabled))
+  addToggleHeader(container, {
+    emoji: "loop",
+    title: "Message horaire",
+    subtitle: truncate(jobLabel(job), 80),
+    enabled: job.enabled,
+    customId: `mh_toggle:${job.id}`,
+    extra: [
+      uiField(null, "Prochain envoi", job.enabled ? `<t:${Math.floor(job.nextAt / 1000)}:R>` : "*En pause*"),
+    ],
+  })
   container.addTextDisplayComponents((t) =>
-    t.setContent(
-      `> **État :** ${onOff(job.enabled)}\n` +
-        `> ${appEmojiText("file")} **Salon :** <#${job.channelId}>\n` +
-        `> ${appEmojiText("cog")} **Intervalle :** \`${formatTime(job.interval)}\`\n` +
-        `> ${appEmojiText("loop")} **Prochain envoi :** <t:${Math.floor(job.nextAt / 1000)}:R>\n` +
-        `> ${appEmojiText("file")} **Contenu :** ${previewText(job.content)}\n` +
-        `> **Embed :** ${job.embed.enabled ? `${appEmojiText("power")} ${previewText(job.embed.title || job.embed.description)}` : onOff(false)}`
-    )
+    t.setContent(uiLines(uiSection("file", "Salon"), uiField(null, "Actuel", uiChannel(job.channelId))))
   )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Activation**\n> ${onOff(job.enabled)}`))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId(`mh_toggle:${job.id}`)
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(job.enabled ? ButtonStyle.Danger : ButtonStyle.Success)
-      )
-  )
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("file")} **Salon**`))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new ChannelSelectMenuBuilder()
@@ -225,55 +212,29 @@ function buildJobContainer(job: MessageHoraireJob): ContainerBuilder[] {
         .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
     )
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Intervalle**\n> \`${formatTime(job.interval)}\``))
-      .setButtonAccessory((btn) =>
-        btn.setCustomId(`mh_interval:${job.id}`).setEmoji(appEmojiComponent("cog")).setStyle(ButtonStyle.Secondary)
-      )
+  container.addSeparatorComponents((s) => s.setDivider(true))
+  container.addTextDisplayComponents((t) => t.setContent(uiSection("cog", "Contenu & fréquence")))
+  addEditRow(container, uiField(null, "Intervalle", `toutes les ${uiCode(formatTime(job.interval))}`), `mh_interval:${job.id}`)
+  addEditRow(container, uiLines(uiField(null, "Message", previewText(job.content))), `mh_content:${job.id}`)
+  addToggleRow(
+    container,
+    "Embed",
+    job.embed.enabled,
+    `mh_embed_toggle:${job.id}`,
+    job.embed.enabled ? previewText(job.embed.title || job.embed.description, 90) : "Le message est envoyé sans embed"
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Contenu**\n> ${previewText(job.content)}`))
-      .setButtonAccessory((btn) =>
-        btn.setCustomId(`mh_content:${job.id}`).setEmoji(appEmojiComponent("cog")).setStyle(ButtonStyle.Secondary)
-      )
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Embed**\n> ${onOff(job.embed.enabled)}`))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId(`mh_embed_toggle:${job.id}`)
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(job.embed.enabled ? ButtonStyle.Success : ButtonStyle.Danger)
-      )
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Modifier l'embed**\n> Titre, description et couleur."))
-      .setButtonAccessory((btn) =>
-        btn.setCustomId(`mh_embed_edit:${job.id}`).setEmoji(appEmojiComponent("cog")).setStyle(ButtonStyle.Secondary)
-      )
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Aperçu**\n> Envoie un aperçu éphémère."))
-      .setButtonAccessory((btn) =>
-        btn.setCustomId(`mh_preview:${job.id}`).setEmoji(appEmojiComponent("pin")).setStyle(ButtonStyle.Secondary)
-      )
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Supprimer**"))
-      .setButtonAccessory((btn) =>
-        btn.setCustomId(`mh_delete:${job.id}`).setEmoji(appEmojiComponent("cancel")).setStyle(ButtonStyle.Danger)
-      )
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Retour**"))
-      .setButtonAccessory((btn) => btn.setCustomId("mh_back").setEmoji(appEmojiComponent("file")).setStyle(ButtonStyle.Secondary))
+  container.addSeparatorComponents((s) => s.setDivider(true))
+  container.addActionRowComponents((row) =>
+    row.setComponents(
+      new ButtonBuilder()
+        .setCustomId(`mh_embed_edit:${job.id}`)
+        .setLabel("Modifier l'embed")
+        .setEmoji(appEmojiOrFallback("cog"))
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId(`mh_preview:${job.id}`).setLabel("Aperçu").setEmoji(appEmojiOrFallback("pin")).setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId(`mh_delete:${job.id}`).setLabel("Supprimer").setEmoji(appEmojiOrFallback("cancel")).setStyle(ButtonStyle.Danger),
+      new ButtonBuilder().setCustomId("mh_back").setLabel("Liste").setEmoji(appEmojiOrFallback("file")).setStyle(ButtonStyle.Secondary)
+    )
   )
   return [container]
 }
@@ -343,7 +304,7 @@ function buildContentModal(job: MessageHoraireJob): ModalBuilder {
     .addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(input))
 }
 
-function buildEmbedModal(job: MessageHoraireJob): ModalBuilder {
+function buildEmbedModal(job: MessageHoraireJob) {
   const title = new TextInputBuilder()
     .setCustomId("title")
     .setLabel("Titre")
@@ -358,22 +319,20 @@ function buildEmbedModal(job: MessageHoraireJob): ModalBuilder {
     .setRequired(false)
     .setMaxLength(4000)
     .setValue(job.embed.description.slice(0, 4000))
-  const color = new TextInputBuilder()
-    .setCustomId("color")
-    .setLabel("Couleur (#RRGGBB)")
-    .setStyle(TextInputStyle.Short)
-    .setRequired(false)
-    .setMaxLength(7)
-    .setPlaceholder("#5865f2")
-    .setValue(job.embed.color ?? "")
-  return new ModalBuilder()
+  const color = colorPickerLabel({
+    customId: "color",
+    label: "Couleur de l'embed",
+    description: "Laisser vide pour la couleur par défaut",
+    defaultColor: hexToRgb(job.embed.color),
+  })
+  const modal = new ModalBuilder()
     .setCustomId(`mh_modal_embed:${job.id}`)
     .setTitle("Embed")
     .addComponents(
       new ActionRowBuilder<TextInputBuilder>().addComponents(title),
-      new ActionRowBuilder<TextInputBuilder>().addComponents(description),
-      new ActionRowBuilder<TextInputBuilder>().addComponents(color)
+      new ActionRowBuilder<TextInputBuilder>().addComponents(description)
     )
+  return modalWithRaw(modal, [color], "end")
 }
 
 async function refreshPanel(
@@ -567,15 +526,8 @@ export async function handleMessageHoraireInteraction(client: Client, interactio
       }
       const title = clampTitle(interaction.fields.getTextInputValue("title"))
       const description = clampDescription(interaction.fields.getTextInputValue("description"))
-      const colorRaw = interaction.fields.getTextInputValue("color").trim()
-      const color = colorRaw ? parseOptionalColor(colorRaw) : null
-      if (colorRaw && !color) {
-        await interaction.reply({
-          content: "> *Couleur invalide. Utilisez un hex `#RRGGBB`.*",
-          flags: MessageFlags.Ephemeral,
-        })
-        return true
-      }
+      const picked = readColorPicker(interaction, "color")
+      const color = picked === undefined ? job.embed.color : picked === null ? null : rgbToHex(picked)
       const embed = {
         enabled: job.embed.enabled || Boolean(title || description),
         title,

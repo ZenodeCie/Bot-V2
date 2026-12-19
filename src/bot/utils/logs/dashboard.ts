@@ -1,4 +1,5 @@
 import {
+  ButtonBuilder,
   ButtonStyle,
   ChannelSelectMenuBuilder,
   ChannelType,
@@ -12,7 +13,7 @@ import {
   type MessageComponentInteraction,
 } from "discord.js"
 import { colors } from "../../config.js"
-import { appEmojiComponent, appEmojiHeading, appEmojiOrFallback, appEmojiText, type AppEmojiName } from "../appEmojis.js"
+import { appEmojiComponent, type AppEmojiName } from "../appEmojis.js"
 import {
   EVENT_HINTS,
   EVENT_KEYS,
@@ -22,21 +23,22 @@ import {
   type EventKey,
   type LogsConfig,
 } from "./schema.js"
+import {
+  addClearRow,
+  addToggleHeader,
+  addToggleRow,
+  stateAccent,
+  uiChannel,
+  uiCode,
+  uiField,
+  uiHint,
+  uiLines,
+  uiProgress,
+  uiSection,
+  uiEmbed,
+} from "../ui.js"
 
 export const COMPONENTS_V2_FLAGS = MessageFlags.IsComponentsV2
-const CONTAINER_ACCENT = 0x36373e
-
-function onOff(enabled: boolean): string {
-  return enabled ? `${appEmojiText("power")} Activé` : `${appEmojiText("power")} Désactivé`
-}
-
-function yesNo(value: boolean): string {
-  return value ? `${appEmojiText("check")} Oui` : `${appEmojiText("cancel")} Non`
-}
-
-function channelMention(channelId: string | null): string {
-  return channelId ? `<#${channelId}>` : "*Aucun*"
-}
 
 export function buildLogsEmbed(
   name: AppEmojiName,
@@ -44,9 +46,7 @@ export function buildLogsEmbed(
   desc: string,
   color: `#${string}` | null = colors.prime
 ): EmbedBuilder {
-  const embed = new EmbedBuilder().setTitle(" ").setDescription(`${appEmojiHeading(name, title)}\n${desc}`)
-  if (color) embed.setColor(color)
-  return embed
+  return uiEmbed(name, title, desc, { color })
 }
 
 async function requireManageGuild(interaction: Interaction): Promise<boolean> {
@@ -73,34 +73,18 @@ function eventSummary(config: LogsConfig): string {
 }
 
 export function buildGuildLogsContainer(_client: Client, _guild: Guild, config: LogsConfig): ContainerBuilder[] {
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(`# ${appEmojiText("file")} 〃 Logs`))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
+  const enabledCount = EVENT_KEYS.filter((key) => config.events[key]).length
+  const container = new ContainerBuilder().setAccentColor(stateAccent(config.enabled))
+  addToggleHeader(container, {
+    emoji: "file",
+    title: "Logs",
+    subtitle: "Journal des événements du serveur dans un salon dédié",
+    enabled: config.enabled,
+    customId: "lg_toggle",
+  })
   container.addTextDisplayComponents((t) =>
-    t.setContent(
-      `> *Les événements du serveur sont envoyés dans un salon. Choisissez les catégories à journaliser.*\n\n` +
-        `> ***État :** ${onOff(config.enabled)}*\n` +
-        `> ${appEmojiText("file")} ***Salon :** ${channelMention(config.channelId)}*\n` +
-        `> ${appEmojiText("file")} ***Catégories :** ${eventSummary(config)}*\n` +
-        `> ${appEmojiText("people")} ***Ignorer les bots :** ${yesNo(config.ignoreBots)}*\n` +
-        `> ${appEmojiText("file")} ***Salons ignorés :** ${
-          config.ignoredChannels.length > 0 ? config.ignoredChannels.map((id) => `<#${id}>`).join(" ") : "*Aucun*"
-        }*`
-    )
+    t.setContent(uiLines(uiSection("file", "Salon de logs"), uiField(null, "Actuel", uiChannel(config.channelId))))
   )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Activation**\n> ${onOff(config.enabled)}`))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("lg_toggle")
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.enabled ? ButtonStyle.Danger : ButtonStyle.Success)
-      )
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("file")} **Salon de logs**`))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new ChannelSelectMenuBuilder()
@@ -110,15 +94,17 @@ export function buildGuildLogsContainer(_client: Client, _guild: Guild, config: 
         .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
     )
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Retirer le salon**"))
-      .setButtonAccessory((btn) =>
-        btn.setCustomId("lg_channel_clear").setEmoji(appEmojiComponent("cancel")).setStyle(ButtonStyle.Danger).setDisabled(!config.channelId)
-      )
-  )
+  addClearRow(container, "Retirer le salon configuré", "lg_channel_clear", !config.channelId)
   container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("file")} **Catégories à journaliser**`))
+  container.addTextDisplayComponents((t) =>
+    t.setContent(
+      uiLines(
+        uiSection("cog", "Catégories journalisées"),
+        uiField(null, "Couverture", uiProgress(enabledCount, EVENT_KEYS.length)),
+        uiHint(eventSummary(config))
+      )
+    )
+  )
   container.addActionRowComponents((row) =>
     row.setComponents(
       new StringSelectMenuBuilder()
@@ -136,37 +122,34 @@ export function buildGuildLogsContainer(_client: Client, _guild: Guild, config: 
         )
     )
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Tout activer**"))
-      .setButtonAccessory((btn) => btn.setCustomId("lg_all_on").setEmoji(appEmojiComponent("power")).setStyle(ButtonStyle.Success))
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Tout désactiver**"))
-      .setButtonAccessory((btn) => btn.setCustomId("lg_all_off").setEmoji(appEmojiComponent("power")).setStyle(ButtonStyle.Danger))
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) =>
-        t.setContent(
-          `**Ignorer les bots**\n> ${
-            config.ignoreBots
-              ? `Les actions des bots ne sont pas journalisées ${appEmojiText("check")}`
-              : `Les actions des bots sont journalisées ${appEmojiText("cancel")}`
-          }`
-        )
-      )
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("lg_bots")
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.ignoreBots ? ButtonStyle.Success : ButtonStyle.Danger)
-      )
+  container.addActionRowComponents((row) =>
+    row.setComponents(
+      new ButtonBuilder()
+        .setCustomId("lg_all_on")
+        .setLabel("Tout activer")
+        .setEmoji(appEmojiComponent("check"))
+        .setStyle(ButtonStyle.Success)
+        .setDisabled(enabledCount === EVENT_KEYS.length),
+      new ButtonBuilder()
+        .setCustomId("lg_all_off")
+        .setLabel("Tout désactiver")
+        .setEmoji(appEmojiComponent("cancel"))
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(enabledCount === 0)
+    )
   )
   container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("file")} **Salons ignorés**`))
+  container.addTextDisplayComponents((t) => t.setContent(uiSection("settings", "Filtres")))
+  addToggleRow(
+    container,
+    "Ignorer les bots",
+    config.ignoreBots,
+    "lg_bots",
+    config.ignoreBots ? "Les actions des bots ne sont pas journalisées" : "Les actions des bots sont journalisées"
+  )
+  container.addTextDisplayComponents((t) =>
+    t.setContent(uiField(null, "Salons ignorés", config.ignoredChannels.length ? uiCode(config.ignoredChannels.length) : "*Aucun*"))
+  )
   container.addActionRowComponents((row) => {
     const select = new ChannelSelectMenuBuilder()
       .setCustomId("lg_ignore")
@@ -176,17 +159,7 @@ export function buildGuildLogsContainer(_client: Client, _guild: Guild, config: 
     if (config.ignoredChannels.length) select.setDefaultChannels(config.ignoredChannels.slice(0, 25))
     return row.setComponents(select)
   })
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Retirer les salons ignorés**"))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("lg_ignore_clear")
-          .setEmoji(appEmojiComponent("cancel"))
-          .setStyle(ButtonStyle.Danger)
-          .setDisabled(config.ignoredChannels.length === 0)
-      )
-  )
+  addClearRow(container, "Vider la liste des salons ignorés", "lg_ignore_clear", config.ignoredChannels.length === 0)
   return [container]
 }
 

@@ -1,21 +1,28 @@
-import type { Client, Interaction, Message, User } from "discord.js"
+import type { Client, Interaction, Message, MessageComponentInteraction } from "discord.js"
 import {
-  ActionRowBuilder,
   ApplicationCommandOptionType,
-  EmbedBuilder,
+  ComponentType,
+  ContainerBuilder,
+  MessageFlags,
   StringSelectMenuBuilder,
+  type APIMessageTopLevelComponent,
+  type JSONEncodable,
+  type PermissionsBitField,
 } from "discord.js"
 import type { Command } from "../../types.js"
-import { colors } from "../../config.js"
 import buildErrorEmbed from "../../utils/errorEmbed.js"
 import {
   appEmoji,
+  appEmojiHeading,
   appEmojiOrFallback,
   appEmojiText,
   type AppEmojiName,
 } from "../../utils/appEmojis.js"
+import { supportOverflowAction } from "../../utils/configHub/components.js"
+import { overflowMenu } from "../../utils/v2Components.js"
 
 const HOME_VALUE = "__home__"
+const MAX_SEARCH_RESULTS = 15
 const SELECT_ID = "help-category"
 
 const CATEGORY_EMOJIS: Record<string, AppEmojiName> = {
@@ -90,67 +97,72 @@ function formatUsage(client: Client, command: Command): string {
   return `\`${client.prefix}${command.name}${command.usage ? ` ${command.usage}` : ""}\``
 }
 
-function buildHomeEmbed(client: Client, author: User): EmbedBuilder {
-  const commands = [...client.commands.values()]
-  const categories = uniqueCategories(commands)
-  const categoryList = categories.map((category) => `\`${categoryLabel(category)}\``).join(" · ")
+const CONTAINER_ACCENT = 0x36373e
+const HELP_HOME_ID = "help-home"
+const HELP_CLOSE_ID = "help-close"
 
-  return new EmbedBuilder()
-    .setTitle(" ")
-    .setDescription(
-      `# ${appEmojiText("pin")} 〃 Help\n` +
-        `> *${commands.length} commandes disponibles sur ${categories.length} catégories.*\n` +
-        `> *Sélectionnez une catégorie dans le menu ci-dessous,*\n` +
-        `> *ou tapez \`${client.prefix}help <commande>\` pour voir le détail d'une commande.*\n\n` +
-        `> **Catégories :** ${categoryList}`
-    )
-    .setFooter({ text: author.tag, iconURL: author.displayAvatarURL() })
-    .setColor(colors.prime ?? "#5865f2")
+type HelpComponents = JSONEncodable<APIMessageTopLevelComponent>[]
+
+/** Les commandes restreintes (owner/developer) ne sont jamais listées dans l'aide. */
+function listedCommands(client: Client): Command[] {
+  return [...client.commands.values()].filter((command) => !command.access)
 }
 
-function buildCategoryEmbed(client: Client, category: string): EmbedBuilder {
-  const commands = [...client.commands.values()].filter((c) => c.category === category)
-
-  const list = commands
-    .map((c) => {
-      const aliases = c.aliases.length ? `\n> *Aliases: \`${c.aliases.join("`, `")}\`*` : ""
-      return `- \`${client.prefix}${c.name}\`\n${c.description}`
-    })
-    .join("\n")
-
-  return new EmbedBuilder()
-    .setTitle(" ")
-    .setDescription(`# ${appEmojiText(categoryEmoji(category))} 〃 ${categoryLabel(category)}\n\n${list}`)
-    .setColor(colors.prime ?? "#5865f2")
+/** Vrai si l'utilisateur possède toutes les permissions requises par la commande. */
+function canUse(command: Command, perms: Readonly<PermissionsBitField> | null | undefined): boolean {
+  if (!command.permissions.length) return true
+  return Boolean(perms?.has(command.permissions))
 }
 
-function buildCommandEmbed(client: Client, command: Command): EmbedBuilder {
-  const fields = [
-    `> ***Description:** ${command.description}*`,
-    `> ***Catégorie:** \`${categoryLabel(command.category)}\`*`,
-  ]
+function commandLine(client: Client, c: Command, perms?: Readonly<PermissionsBitField> | null): string {
+  const lock = canUse(c, perms) ? "" : " 🔒"
+  return `> \`${client.prefix}${c.name}\`${lock} — *${c.description}*`
+}
 
-  if (command.aliases.length) {
-    fields.push(`> ***Aliases:** \`${command.aliases.join("`, `")}\`*`)
+function helpOverflow() {
+  return overflowMenu([
+    {
+      label: "Aide",
+      actions: [
+        { customId: HELP_HOME_ID, label: "Accueil", description: "Revenir à la liste des catégories" },
+        { customId: HELP_CLOSE_ID, label: "Fermer", description: "Supprimer ce message", danger: true },
+      ],
+    },
+    { actions: [supportOverflowAction()] },
+  ])
+}
+
+/** Même structure que le hub /config : titre, citation + menu « ⋯ », compteur, contenu, menu déroulant. */
+function helpContainer(heading: string, intro: string, stats: string, body: string | null, select: StringSelectMenuBuilder | null): HelpComponents {
+  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
+  container.addTextDisplayComponents((t) => t.setContent(heading))
+  container.addSeparatorComponents((s) => s.setSpacing(1))
+  const head = container.toJSON()
+  const section = {
+    type: ComponentType.Section,
+    components: [{ type: ComponentType.TextDisplay, content: intro }],
+    accessory: helpOverflow().toJSON(),
   }
-  if (command.permissions.length) {
-    fields.push(`> ***Permissions:** \`${command.permissions.map(formatPermission).join("`, `")}\`*`)
+  const rest = new ContainerBuilder()
+  rest.addTextDisplayComponents((t) => t.setContent(stats))
+  if (body) {
+    rest.addSeparatorComponents((s) => s.setDivider(true))
+    rest.addTextDisplayComponents((t) => t.setContent(body.slice(0, 3500)))
   }
-  fields.push(`> ***Usage:** ${formatUsage(client, command)}*`)
-
-  return new EmbedBuilder()
-    .setTitle(" ")
-    .setDescription(`# ${appEmojiText("pin")} 〃 ${command.name}\n\n${fields.join("\n")}`)
-    .setColor(colors.prime ?? "#5865f2")
+  if (select) {
+    rest.addSeparatorComponents((s) => s.setDivider(true))
+    rest.addActionRowComponents((row) => row.setComponents(select))
+  }
+  const json = { ...head, components: [...head.components, section, ...rest.toJSON().components] }
+  return [{ toJSON: () => json as unknown as APIMessageTopLevelComponent }]
 }
 
-function buildCategorySelect(client: Client): ActionRowBuilder<StringSelectMenuBuilder> {
-  const commands = [...client.commands.values()]
+function buildCategorySelect(client: Client, selected?: string): StringSelectMenuBuilder {
+  const commands = listedCommands(client)
   const categories = uniqueCategories(commands)
-
-  const select = new StringSelectMenuBuilder()
+  return new StringSelectMenuBuilder()
     .setCustomId(SELECT_ID)
-    .setPlaceholder("Sélectionnez une catégorie...")
+    .setPlaceholder("Choisir une catégorie...")
     .addOptions(
       {
         label: "Accueil",
@@ -158,36 +170,97 @@ function buildCategorySelect(client: Client): ActionRowBuilder<StringSelectMenuB
         description: "Retourner à la page d'accueil",
         value: HOME_VALUE,
       },
-      ...categories.map((category) => {
+      ...categories.slice(0, 24).map((category) => {
         const count = commands.filter((c) => c.category === category).length
         return {
           label: categoryLabel(category),
           emoji: toSelectEmoji(categoryEmoji(category)),
           description: `${count} commande${count > 1 ? "s" : ""}`,
           value: category,
+          default: category === selected,
         }
       })
     )
+}
 
-  return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select)
+function buildHomeView(client: Client): HelpComponents {
+  const commands = listedCommands(client)
+  const categories = uniqueCategories(commands)
+  return helpContainer(
+    appEmojiHeading("pin", "Aide"),
+    `> *Retrouvez toutes les commandes du bot depuis ce panneau.*\n` +
+      `> *Sélectionnez une catégorie ci-dessous, ou tapez \`${client.prefix}help <commande>\` pour le détail.*`,
+    `> ${appEmojiText("cog")} **Commandes disponibles :** \`${commands.length}\`\n` +
+      `> ${appEmojiText("file")} **Catégories :** \`${categories.length}\``,
+    null,
+    buildCategorySelect(client)
+  )
+}
+
+function buildCategoryView(client: Client, category: string, perms?: Readonly<PermissionsBitField> | null): HelpComponents {
+  const commands = listedCommands(client).filter((c) => c.category === category)
+  const locked = commands.some((c) => !canUse(c, perms))
+  return helpContainer(
+    appEmojiHeading(categoryEmoji(category), categoryLabel(category)),
+    `> *Commandes de la catégorie **${categoryLabel(category)}**.*\n` +
+      `> *Tapez \`${client.prefix}help <commande>\` pour voir l'usage détaillé.*`,
+    `> ${appEmojiText("cog")} **Commandes :** \`${commands.length}\`` + (locked ? `\n> *🔒 = permission requise que vous n'avez pas*` : ""),
+    commands.map((c) => commandLine(client, c, perms)).join("\n"),
+    buildCategorySelect(client, category)
+  )
+}
+
+function buildCommandView(client: Client, command: Command): HelpComponents {
+  const lines = [
+    `> ${appEmojiText("file")} **Catégorie :** \`${categoryLabel(command.category)}\``,
+    `> ${appEmojiText("cog")} **Usage :** ${formatUsage(client, command)}`,
+  ]
+  if (command.aliases.length) lines.push(`> ${appEmojiText("loop")} **Alias :** ${command.aliases.map((a) => `\`${a}\``).join(" ")}`)
+  if (command.permissions.length) {
+    lines.push(`> ${appEmojiText("people")} **Permissions :** ${command.permissions.map((p) => `\`${formatPermission(p)}\``).join(" ")}`)
+  }
+  return helpContainer(appEmojiHeading("pin", command.name), `> *${command.description}*`, lines.join("\n"), null, buildCategorySelect(client, command.category))
+}
+
+function buildSearchView(client: Client, terms: string, matches: Command[], perms?: Readonly<PermissionsBitField> | null): HelpComponents {
+  const shown = matches.slice(0, MAX_SEARCH_RESULTS)
+  return helpContainer(
+    appEmojiHeading("pin", "Recherche"),
+    `> *Résultats pour « ${terms.slice(0, 50)} ».*`,
+    `> ${appEmojiText("cog")} **Résultats :** \`${matches.length}\`` + (matches.length > shown.length ? `\n> *Seuls les ${shown.length} premiers sont affichés, affinez la recherche.*` : ""),
+    shown.map((c) => commandLine(client, c, perms)).join("\n"),
+    buildCategorySelect(client)
+  )
+}
+
+function helpPayload(components: HelpComponents) {
+  return { components, embeds: [], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] } }
+}
+
+function isHelpAuthor(interaction: MessageComponentInteraction): boolean {
+  const author = interaction.message.interactionMetadata?.user ?? interaction.message.interaction?.user
+  return !author || author.id === interaction.user.id
 }
 
 export async function handleInteraction(_client: Client, _interaction: Interaction): Promise<boolean> {
-  if (!_interaction.isStringSelectMenu()) return false
-  if (_interaction.customId !== SELECT_ID) return false
+  if (!_interaction.isMessageComponent()) return false
+  const id = _interaction.customId
+  if (id !== SELECT_ID && id !== HELP_HOME_ID && id !== HELP_CLOSE_ID) return false
 
-  const author = _interaction.message?.interaction?.user
-  if (author && _interaction.user.id !== author.id) {
-    await _interaction.reply({
-      content: "> *Cette aide est réservée à son auteur.*",
-      ephemeral: true,
-    })
+  if (!isHelpAuthor(_interaction)) {
+    await _interaction.reply({ content: "> *Cette aide est réservée à son auteur.*", flags: MessageFlags.Ephemeral })
     return true
   }
 
-  const value = _interaction.values[0]
-  const embed = value === HOME_VALUE ? buildHomeEmbed(_client, _interaction.user) : buildCategoryEmbed(_client, value)
-  await _interaction.update({ embeds: [embed] })
+  if (id === HELP_CLOSE_ID) {
+    await _interaction.deferUpdate()
+    await _interaction.deleteReply().catch(() => undefined)
+    return true
+  }
+
+  const value = _interaction.isStringSelectMenu() ? _interaction.values[0] : HOME_VALUE
+  const components = value === HOME_VALUE ? buildHomeView(_client) : buildCategoryView(_client, value, _interaction.memberPermissions)
+  await _interaction.update(helpPayload(components))
   return true
 }
 
@@ -197,9 +270,9 @@ export default {
   category: "utils",
   aliases: ["h", "aide"],
   permissions: [],
-  usage: "[commande|alias]",
+  usage: "[commande|alias|mot-clé]",
   slash: [
-    { name: "commande", description: "Nom ou alias d'une commande", type: ApplicationCommandOptionType.String, required: false },
+    { name: "commande", description: "Nom, alias ou mot-clé à rechercher", type: ApplicationCommandOptionType.String, required: false },
   ],
   handleInteraction,
   async execute(_client: Client, _message: Message, _args: string[]) {
@@ -207,19 +280,19 @@ export default {
 
     if (_args.length) {
       const query = _args[0].toLowerCase()
-      const command =
-        _client.commands.get(query) ??
-        _client.commands.find((c) => c.aliases.includes(query))
+      const command = listedCommands(_client).find((c) => c.name === query || c.aliases.includes(query))
+      if (command) return _message.reply(helpPayload(buildCommandView(_client, command)))
 
-      if (!command) {
-        return _message.reply({
-          embeds: [buildErrorEmbed("404 Not Found", `> *Aucune commande nommée \`${query}\`.*`)],
-        })
+      const terms = _args.join(" ").toLowerCase()
+      const matches = listedCommands(_client).filter(
+        (c) => c.name.includes(terms) || c.aliases.some((a) => a.includes(terms)) || c.description.toLowerCase().includes(terms)
+      )
+      if (matches.length === 0) {
+        return _message.reply({ embeds: [buildErrorEmbed("404 Not Found", `> *Aucune commande ne correspond à \`${terms}\`.*`)] })
       }
-      return _message.reply({ embeds: [buildCommandEmbed(_client, command)] })
+      return _message.reply(helpPayload(buildSearchView(_client, terms, matches, _message.member?.permissions)))
     }
 
-    const row = buildCategorySelect(_client)
-    await _message.reply({ embeds: [buildHomeEmbed(_client, _message.author)], components: [row] })
+    await _message.reply(helpPayload(buildHomeView(_client)))
   },
 }

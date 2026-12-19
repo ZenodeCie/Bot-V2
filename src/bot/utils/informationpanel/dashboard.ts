@@ -1,6 +1,5 @@
 import {
   ActionRowBuilder,
-  ButtonStyle,
   ChannelSelectMenuBuilder,
   ChannelType,
   ContainerBuilder,
@@ -16,7 +15,7 @@ import {
   type MessageComponentInteraction,
 } from "discord.js"
 import { colors } from "../../config.js"
-import { appEmojiComponent, appEmojiHeading, appEmojiOrFallback, appEmojiText, type AppEmojiName } from "../appEmojis.js"
+import { type AppEmojiName } from "../appEmojis.js"
 import formatTime from "../formatTime.js"
 import parseTime from "../parseTime.js"
 import { publishPanel, rescheduleInformationPanel } from "./engine.js"
@@ -30,9 +29,23 @@ import {
   updateConfig,
   type InformationPanelConfig,
 } from "./schema.js"
+import {
+  addClearRow,
+  addEditRow,
+  addPublishRow,
+  addToggleHeader,
+  stateAccent,
+  uiChannel,
+  uiCode,
+  uiField,
+  uiHint,
+  uiLines,
+  uiProgress,
+  uiSection,
+  uiEmbed,
+} from "../ui.js"
 
 export const COMPONENTS_V2_FLAGS = MessageFlags.IsComponentsV2
-const CONTAINER_ACCENT = 0x36373e
 
 function compactDuration(ms: number): string {
   if (ms % 86_400_000 === 0) return `${ms / 86_400_000}d`
@@ -40,14 +53,6 @@ function compactDuration(ms: number): string {
   if (ms % 60_000 === 0) return `${ms / 60_000}m`
   if (ms % 1000 === 0) return `${ms / 1000}s`
   return `${ms}ms`
-}
-
-function onOff(enabled: boolean): string {
-  return enabled ? `${appEmojiText("power")} Activé` : `${appEmojiText("power")} Désactivé`
-}
-
-function channelMention(channelId: string | null): string {
-  return channelId ? `<#${channelId}>` : "Aucun"
 }
 
 function previewText(value: string, max = 80): string {
@@ -62,9 +67,7 @@ export function buildInformationPanelEmbed(
   desc: string,
   color: `#${string}` | null = colors.prime
 ): EmbedBuilder {
-  const embed = new EmbedBuilder().setTitle(" ").setDescription(`${appEmojiHeading(name, title)}\n${desc}`)
-  if (color) embed.setColor(color)
-  return embed
+  return uiEmbed(name, title, desc, { color })
 }
 
 async function requireManageGuild(interaction: Interaction): Promise<boolean> {
@@ -95,32 +98,18 @@ export function buildInformationPanelContainer(
   _guild: Guild,
   config: InformationPanelConfig
 ): ContainerBuilder[] {
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(`# ${appEmojiText("pin")} 〃 Panneau d'information`))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
+  const shown = FIELD_KEYS.filter((key) => config.fields[key]).length
+  const container = new ContainerBuilder().setAccentColor(stateAccent(config.enabled))
+  addToggleHeader(container, {
+    emoji: "pin",
+    title: "Panneau d'information",
+    subtitle: "Infos utiles du serveur, publiées et actualisées dans un salon",
+    enabled: config.enabled,
+    customId: "ip_toggle",
+  })
   container.addTextDisplayComponents((t) =>
-    t.setContent(
-      `> *Liste des informations utiles du serveur, publiée et actualisée dans un salon.*\n\n` +
-        `> **État :** ${onOff(config.enabled)}\n` +
-        `> ${appEmojiText("file")} **Salon :** ${channelMention(config.channelId)}\n` +
-        `> ${appEmojiText("cog")} **Intervalle :** \`${formatTime(config.interval)}\`\n` +
-        `> ${appEmojiText("file")} **Titre :** ${previewText(config.title || "*Nom du serveur*")}\n` +
-        `> **Champs :** ${fieldSummary(config)}`
-    )
+    t.setContent(uiLines(uiSection("file", "Salon du panneau"), uiField(null, "Actuel", uiChannel(config.channelId))))
   )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Activation**\n> ${onOff(config.enabled)}`))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("ip_toggle")
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.enabled ? ButtonStyle.Danger : ButtonStyle.Success)
-      )
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("file")} **Salon du panneau**`))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new ChannelSelectMenuBuilder()
@@ -130,36 +119,17 @@ export function buildInformationPanelContainer(
         .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
     )
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Retirer le salon**"))
-      .setButtonAccessory((btn) =>
-        btn.setCustomId("ip_channel_clear").setEmoji(appEmojiComponent("cancel")).setStyle(ButtonStyle.Danger).setDisabled(!config.channelId)
-      )
-  )
+  addClearRow(container, "Retirer le salon configuré", "ip_channel_clear", !config.channelId)
   container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Intervalle**\n> \`${formatTime(config.interval)}\``))
-      .setButtonAccessory((btn) => btn.setCustomId("ip_interval").setEmoji(appEmojiComponent("cog")).setStyle(ButtonStyle.Secondary))
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) =>
-        t.setContent(`**Titre et description**\n> ${previewText(config.title || "*Nom du serveur*")}`)
-      )
-      .setButtonAccessory((btn) => btn.setCustomId("ip_text").setEmoji(appEmojiComponent("cog")).setStyle(ButtonStyle.Secondary))
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Publier / actualiser**\n> Envoie ou met à jour le message dans le salon."))
-      .setButtonAccessory((btn) =>
-        btn.setCustomId("ip_publish").setEmoji(appEmojiComponent("check")).setStyle(ButtonStyle.Success).setDisabled(!config.channelId)
-      )
-  )
+  container.addTextDisplayComponents((t) => t.setContent(uiSection("cog", "Contenu & publication")))
+  addEditRow(container, uiLines(uiField(null, "Actualisation", `toutes les ${uiCode(formatTime(config.interval))}`)), "ip_interval")
+  addEditRow(container, uiLines(uiField(null, "Titre", previewText(config.title || "*Nom du serveur*")), uiHint(previewText(config.description, 90))), "ip_text")
+  addPublishRow(container, config.channelId, "ip_publish")
   container.addSeparatorComponents((s) => s.setDivider(true))
   container.addTextDisplayComponents((t) =>
-    t.setContent(`${appEmojiText("file")} **Champs affichés**\n> ${fieldSummary(config)}`)
+    t.setContent(
+      uiLines(uiSection("file", "Champs affichés"), uiField(null, "Sélection", uiProgress(shown, FIELD_KEYS.length)), uiHint(fieldSummary(config)))
+    )
   )
   container.addActionRowComponents((row) =>
     row.setComponents(
@@ -173,7 +143,6 @@ export function buildInformationPanelContainer(
             label: FIELD_LABELS[key],
             value: key,
             default: config.fields[key],
-            emoji: appEmojiOrFallback("power"),
           }))
         )
     )

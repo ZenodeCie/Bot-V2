@@ -19,6 +19,7 @@ import {
 import initData from "./utils/initData.js"
 import { AntiRaidEngine } from "./utils/antiraid/engine.js"
 import { ReactionRolesEngine } from "./utils/reactionroles/engine.js"
+import { installOverflowBridge } from "./utils/v2Components.js"
 import mongoClient, { connectMongo, mongoDbName } from "./utils/mongoClient.js"
 import type { Command, InteractionHandler } from "./types.js"
 
@@ -49,6 +50,7 @@ client.reactionroles = new ReactionRolesEngine(client)
 client.botId = botRuntime.botId
 client.dataDir = botRuntime.dataDir
 client.enabledModules = enabledModules
+installOverflowBridge(client)
 
 client.on('debug', console.log)
       .on('warn', console.log)

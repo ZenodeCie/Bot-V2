@@ -1,6 +1,5 @@
 import {
   ActionRowBuilder,
-  ButtonStyle,
   ChannelSelectMenuBuilder,
   ChannelType,
   ContainerBuilder,
@@ -16,28 +15,26 @@ import {
   type MessageComponentInteraction,
 } from "discord.js"
 import { colors } from "../../config.js"
-import { appEmojiComponent, appEmojiHeading, appEmojiOrFallback, appEmojiText, type AppEmojiName } from "../appEmojis.js"
+import { type AppEmojiName } from "../appEmojis.js"
 import { handleAcceptInteraction, publishRules, republishIfPublished } from "./engine.js"
 import { clampDescription, clampTitle, getConfig, updateConfig, type RulesConfig } from "./schema.js"
+import {
+  addClearRow,
+  addPublishRow,
+  addEditRow,
+  addToggleHeader,
+  addToggleRow,
+  stateAccent,
+  uiChannel,
+  uiField,
+  uiHint,
+  uiLines,
+  uiRole,
+  uiSection,
+  uiEmbed,
+} from "../ui.js"
 
 export const COMPONENTS_V2_FLAGS = MessageFlags.IsComponentsV2
-const CONTAINER_ACCENT = 0x36373e
-
-function onOff(enabled: boolean): string {
-  return enabled ? `${appEmojiText("power")} Activé` : `${appEmojiText("power")} Désactivé`
-}
-
-function yesNo(value: boolean): string {
-  return value ? `${appEmojiText("check")} Oui` : `${appEmojiText("cancel")} Non`
-}
-
-function channelMention(channelId: string | null): string {
-  return channelId ? `<#${channelId}>` : "Aucun"
-}
-
-function roleMention(roleId: string | null): string {
-  return roleId ? `<@&${roleId}>` : "Aucun"
-}
 
 function previewText(value: string, max = 80): string {
   const one = value.replace(/\s+/g, " ").trim()
@@ -51,9 +48,7 @@ export function buildRulesEmbed(
   desc: string,
   color: `#${string}` | null = colors.prime
 ): EmbedBuilder {
-  const embed = new EmbedBuilder().setTitle(" ").setDescription(`${appEmojiHeading(name, title)}\n${desc}`)
-  if (color) embed.setColor(color)
-  return embed
+  return uiEmbed(name, title, desc, { color })
 }
 
 async function requireManageGuild(interaction: Interaction): Promise<boolean> {
@@ -73,32 +68,17 @@ async function requireManageGuild(interaction: Interaction): Promise<boolean> {
 }
 
 export function buildRulesContainer(_client: Client, _guild: Guild, config: RulesConfig): ContainerBuilder[] {
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(`# ${appEmojiText("file")} 〃 Règlement`))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
+  const container = new ContainerBuilder().setAccentColor(stateAccent(config.enabled))
+  addToggleHeader(container, {
+    emoji: "file",
+    title: "Règlement",
+    subtitle: "Règlement personnalisable avec bouton de validation",
+    enabled: config.enabled,
+    customId: "rl_toggle",
+  })
   container.addTextDisplayComponents((t) =>
-    t.setContent(
-      `> *Affiche un règlement personnalisable avec un bouton de validation.*\n\n` +
-        `> **État :** ${onOff(config.enabled)}\n` +
-        `> ${appEmojiText("file")} **Salon :** ${channelMention(config.channelId)}\n` +
-        `> ${appEmojiText("people")} **Rôle :** ${roleMention(config.roleId)}\n` +
-        `> ${appEmojiText("people")} **Ignorer les bots :** ${yesNo(config.ignoreBots)}\n` +
-        `> ${appEmojiText("file")} **Titre :** ${previewText(config.title || "Règlement")}`
-    )
+    t.setContent(uiLines(uiSection("file", "Salon du règlement"), uiField(null, "Actuel", uiChannel(config.channelId))))
   )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Activation**\n> ${onOff(config.enabled)}`))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("rl_toggle")
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.enabled ? ButtonStyle.Danger : ButtonStyle.Success)
-      )
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("file")} **Salon du règlement**`))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new ChannelSelectMenuBuilder()
@@ -108,52 +88,25 @@ export function buildRulesContainer(_client: Client, _guild: Guild, config: Rule
         .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
     )
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Retirer le salon**"))
-      .setButtonAccessory((btn) =>
-        btn.setCustomId("rl_channel_clear").setEmoji(appEmojiComponent("cancel")).setStyle(ButtonStyle.Danger).setDisabled(!config.channelId)
-      )
-  )
+  addClearRow(container, "Retirer le salon configuré", "rl_channel_clear", !config.channelId)
   container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("people")} **Rôle après validation**`))
+  container.addTextDisplayComponents((t) =>
+    t.setContent(uiLines(uiSection("people", "Rôle après validation"), uiField(null, "Actuel", uiRole(config.roleId))))
+  )
   container.addActionRowComponents((row) =>
     row.setComponents(new RoleSelectMenuBuilder().setCustomId("rl_role").setPlaceholder("Choisir le rôle...").setMaxValues(1))
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Retirer le rôle**"))
-      .setButtonAccessory((btn) =>
-        btn.setCustomId("rl_role_clear").setEmoji(appEmojiComponent("cancel")).setStyle(ButtonStyle.Danger).setDisabled(!config.roleId)
-      )
-  )
+  addClearRow(container, "Retirer le rôle configuré", "rl_role_clear", !config.roleId)
   container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Titre et règlement**\n> ${previewText(config.title || "Règlement")}`))
-      .setButtonAccessory((btn) => btn.setCustomId("rl_text").setEmoji(appEmojiComponent("cog")).setStyle(ButtonStyle.Secondary))
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Publier / actualiser**\n> Envoie ou met à jour le message dans le salon."))
-      .setButtonAccessory((btn) =>
-        btn.setCustomId("rl_publish").setEmoji(appEmojiComponent("check")).setStyle(ButtonStyle.Success).setDisabled(!config.channelId)
-      )
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) =>
-        t.setContent(
-          `**Ignorer les bots**\n> ${config.ignoreBots ? `Les bots ne peuvent pas valider ${appEmojiText("check")}` : `Les bots peuvent valider ${appEmojiText("cancel")}`}`
-        )
-      )
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("rl_bots")
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.ignoreBots ? ButtonStyle.Success : ButtonStyle.Danger)
-      )
+  container.addTextDisplayComponents((t) => t.setContent(uiSection("cog", "Contenu & publication")))
+  addEditRow(container, uiLines(uiField(null, "Titre", previewText(config.title || "Règlement")), uiHint(previewText(config.description, 90))), "rl_text")
+  addPublishRow(container, config.channelId, "rl_publish")
+  addToggleRow(
+    container,
+    "Ignorer les bots",
+    config.ignoreBots,
+    "rl_bots",
+    config.ignoreBots ? "Les bots ne peuvent pas valider" : "Les bots peuvent valider"
   )
   return [container]
 }

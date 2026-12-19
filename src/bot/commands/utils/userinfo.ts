@@ -4,11 +4,11 @@ import {
   MediaGalleryBuilder,
   MediaGalleryItemBuilder,
   MessageFlags,
-  ThumbnailBuilder,
   type Client,
   type Guild,
   type Message,
 } from "discord.js"
+import { uiCode, uiField, uiHint, uiLines, uiSection } from "../../utils/ui.js"
 import { appEmojiText, type AppEmojiName } from "../../utils/appEmojis.js"
 import { logCommandUse, replyError, requireGuild, resolveTarget } from "../../utils/moderation/helpers.js"
 
@@ -50,7 +50,7 @@ async function renderCard(client: Client, guildId: string, targetId: string): Pr
   const statusRaw = member?.presence?.status ?? "offline"
   const statusName = STATUS_EMOJIS[statusRaw] ?? "file"
   const statusLabel = STATUS_LABELS[statusRaw] ?? "Hors ligne"
-  const statusTag = `${appEmojiText(statusName)} \`${statusLabel}\``
+  const statusTag = `${appEmojiText(statusName)} ${statusLabel}`
   const deviceKey = member?.presence
     ? member.presence.clientStatus?.desktop
       ? "desktop"
@@ -62,10 +62,6 @@ async function renderCard(client: Client, guildId: string, targetId: string): Pr
     : ""
   const deviceTag = deviceKey ? `${appEmojiText("cog")} ${DEVICE_LABELS[deviceKey]}` : "—"
 
-  const badges: string[] = []
-  if (member?.premiumSince) badges.push(`-# ${appEmojiText("power")} Boost`)
-  if (user?.bot) badges.push(`-# ${appEmojiText("pin")}\n\`BOT\``)
-
   const roles = member
     ? [...member.roles.cache.values()]
         .filter((r) => r.id !== member.guild.id)
@@ -75,7 +71,7 @@ async function renderCard(client: Client, guildId: string, targetId: string): Pr
   const rolesText: string[] = roles.slice(0, 8).map((r) => r.toString())
   if (roles.length > 8) rolesText.push("…")
 
-  const profile = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
+  const profile = new ContainerBuilder().setAccentColor(topRole && topRole.color !== 0 ? topRole.color : CONTAINER_ACCENT)
 
   const bannerUrl = user?.bannerURL({ size: 4096 }) ?? guild?.bannerURL({ size: 4096 }) ?? null
   if (bannerUrl) {
@@ -86,46 +82,44 @@ async function renderCard(client: Client, guildId: string, targetId: string): Pr
   profile.addSectionComponents((sectionBuilder) =>
     sectionBuilder
       .addTextDisplayComponents((t) =>
-        t.setContent(`## **${displayName}**${badges.length > 0 ? `\n${badges.join("\n")}` : ""}`)
-      )
-      .addTextDisplayComponents((t) =>
-        t.setContent(`<@${targetId}> \n(\`${username}\`) ${statusTag}`)
+        t.setContent(
+          uiLines(
+            `## ${displayName}`,
+            `-# <@${targetId}> · ${username}${user?.bot ? " · BOT" : ""}${member?.premiumSince ? " · Booster" : ""}`,
+            "",
+            uiField(null, "Statut", statusTag),
+            member?.presence && uiField(null, "Appareil", deviceTag)
+          )
+        )
       )
       .setThumbnailAccessory((thumb) =>
         thumb.setURL(user?.displayAvatarURL({ size: 128 }) ?? "https://cdn.discordapp.com/embed/avatars/0.png")
       )
   )
 
-  profile.addSeparatorComponents((s) => s.setDivider(true).setSpacing(1))
+  profile.addSeparatorComponents((s) => s.setDivider(true))
 
   const createdTs = user ? Math.floor(user.createdTimestamp / 1000) : null
   const joinedTs = member?.joinedTimestamp ? Math.floor(member.joinedTimestamp / 1000) : null
 
   profile.addTextDisplayComponents((t) =>
     t.setContent(
-      `${appEmojiText("loop")} **Création du compte** ${createdTs ? `<t:${createdTs}:d> (<t:${createdTs}:R>)` : "—"}`
-    )
-  )
-  profile.addTextDisplayComponents((t) =>
-    t.setContent(`${appEmojiText("loop")} **Membre depuis** ${joinedTs ? `<t:${joinedTs}:d> (<t:${joinedTs}:R>)` : "*A quitté le serveur*"}`)
-  )
-  profile.addTextDisplayComponents((t) =>
-    t.setContent(
-      `${appEmojiText("people")} **Rôles** (**${roles.length}**)\n` +
+      uiLines(
+        uiSection("loop", "Dates"),
+        uiField(null, "Compte créé", createdTs ? `<t:${createdTs}:d> · <t:${createdTs}:R>` : "—"),
+        uiField(null, "Membre depuis", joinedTs ? `<t:${joinedTs}:d> · <t:${joinedTs}:R>` : "*A quitté le serveur*"),
+        "",
+        uiSection("people", `Rôles ${uiCode(roles.length)}`),
+        topRole && uiField(null, "Principal", `${topRole}`),
         `> ${rolesText.length > 0 ? rolesText.join(" ") : "*Aucun rôle*"}`
+      )
     )
   )
-  if (topRole) {
-    profile.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("people")} **Rôle principal** : ${topRole}`))
-  }
-  if (member?.presence) {
-    profile.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("cog")} **Appareil** : ${deviceTag}`))
-  }
 
-  profile.addSeparatorComponents((s) => s.setSpacing(1))
-  profile.addTextDisplayComponents((t) => t.setContent(`-# ${appEmojiText("file")} \`${targetId}\``))
+  profile.addTextDisplayComponents((t) => t.setContent(uiHint(`ID ${targetId}`)))
 
   return [profile]
+
 }
 
 export default {

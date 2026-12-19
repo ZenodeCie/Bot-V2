@@ -8,9 +8,11 @@ import {
   requireGuild,
   resolveTarget,
 } from "../../utils/moderation/helpers.js"
+import { applyWarnEscalation, describeRule } from "../../utils/moderation/warnPolicy.js"
 import { createCase, logModCase, notifyUser, recordDenied, recordFailed, updateCaseDm, type DmResult } from "../../utils/moderation/cases.js"
 import { ACTION_LABELS, Warning, formatWarningId, nextWarningId } from "../../utils/moderation/schema.js"
-import { appEmojiHeading, appEmojiText } from "../../utils/appEmojis.js"
+import { appEmojiText } from "../../utils/appEmojis.js"
+import { uiCode, uiField, uiHeader, uiHint, uiLines } from "../../utils/ui.js"
 
 export default {
   name: "warn",
@@ -86,18 +88,22 @@ export default {
       }
       await updateCaseDm(c, dm)
       await logModCase(client, c)
+      const escalation = await applyWarnEscalation(client, guild, { id: target.id, username: target.username, globalName: target.globalName }).catch(() => null)
 
       return _message.reply({
         embeds: [
           {
             title: " ",
-            description:
-              `${appEmojiHeading("cancel", "Avertissement ajouté")}\n` +
-              `> ***Utilisateur :** <@${target.id}> (\`${target.id}\`)*\n` +
-              `> ***Raison :** ${reason}*\n` +
-              `> ***Avertissement :** ${formatWarningId(warningId)}*\n` +
-              `> ***Case :** ${c.caseIdFormatted}*` +
-              (dm.status === "failed" ? `\n> *${appEmojiText("cancel")} DM impossible à envoyer : ${dm.error}*` : ""),
+            description: uiLines(
+              uiHeader("cancel", "Avertissement ajouté"),
+              "",
+              uiField(null, "Utilisateur", `<@${target.id}> (\`${target.id}\`)`),
+              uiField(null, "Raison", reason),
+              uiField(null, "Avertissement", formatWarningId(warningId)),
+              uiField(null, "Case", uiCode(c.caseIdFormatted)),
+              dm.status === "failed" && uiHint(`${appEmojiText("cancel")} DM impossible à envoyer : ${dm.error}`),
+              escalation && uiField("power", "Escalade automatique", describeRule(escalation))
+            ),
             color: 0xf4e00b,
           },
         ],

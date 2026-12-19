@@ -3,7 +3,8 @@ import { ApplicationCommandOptionType } from "discord.js"
 import { formatDate, logCommandUse, replyError, requireGuild, resolveTarget } from "../../utils/moderation/helpers.js"
 import { ModCase, ACTION_EMOJIS, ACTION_LABELS, STATUS_LABELS } from "../../utils/moderation/schema.js"
 import { buildNavRow, handlePageNav, type PageRenderResult } from "../../utils/moderation/pagination.js"
-import { appEmojiHeading, appEmojiText } from "../../utils/appEmojis.js"
+import { appEmojiText } from "../../utils/appEmojis.js"
+import { uiCode, uiHeader, uiHint, uiLines } from "../../utils/ui.js"
 
 const PER_PAGE = 6
 
@@ -15,19 +16,20 @@ async function renderCasesPage(guildId: string, userId: string, page: number): P
 
   const lines = slice.map((c) => {
     const duration = c.duration && c.duration > 0 ? ` • **${c.duration / 1000}s**` : ""
-    return (
-      `> **${c.caseIdFormatted}** — ${appEmojiText(ACTION_EMOJIS[c.action])} **${ACTION_LABELS[c.action]}** — \`${STATUS_LABELS[c.status]}\`${duration}\n` +
-      `> ${c.reason} — *${formatDate(c.startedAt)} (<t:${Math.floor(c.startedAt / 1000)}:R>)*`
+    return uiLines(
+      `> ${appEmojiText(ACTION_EMOJIS[c.action])} ${uiCode(c.caseIdFormatted)} **${ACTION_LABELS[c.action]}** · ${STATUS_LABELS[c.status]}${duration}`,
+      `> ${c.reason}`,
+      uiHint(`${formatDate(c.startedAt)} · <t:${Math.floor(c.startedAt / 1000)}:R>`)
     )
   })
 
   const embed = {
     title: " ",
-    description:
-      `${appEmojiHeading("file", `Cases de <@${userId}> (\`${userId}\`)`)}\n` +
-      `> ***Total des cases :** ${all.length}*\n\n` +
-      (lines.join("\n\n") || "> *Aucune case enregistrée.*") +
-      `\n\n> ***Page :** ${safe + 1}/${totalPages}*`,
+    description: uiLines(
+      uiHeader("file", "Cases", `<@${userId}> · ${all.length} case${all.length > 1 ? "s" : ""} · page ${safe + 1}/${totalPages}`),
+      "",
+      lines.join("\n\n") || uiHint("Aucune case enregistrée")
+    ),
     color: 0xf47c0b,
   }
 

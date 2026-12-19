@@ -17,7 +17,7 @@ import {
   type ModalSubmitInteraction,
 } from "discord.js"
 import parseTime from "../parseTime.js"
-import { appEmojiComponent, appEmojiHeading, appEmojiText } from "../appEmojis.js"
+import { appEmojiComponent, appEmojiOrFallback, appEmojiText } from "../appEmojis.js"
 import { messageHasConfigHubMarker, requireAdministrator } from "../configHub/access.js"
 import { CFG_BACK } from "../configHub/constants.js"
 import { appendBackButton, configUpdatePayload, CONTAINER_ACCENT } from "../configHub/components.js"
@@ -38,6 +38,22 @@ import {
 } from "./schema.js"
 import type { ReactionRolesEngine } from "./engine.js"
 import { publishPanel } from "./render.js"
+import {
+  UI_ACCENT,
+  stateAccent,
+  uiChannel,
+  uiCode,
+  uiField,
+  uiHeader,
+  uiHint,
+  uiLines,
+  uiQuote,
+  uiRoles,
+  uiSection,
+  uiStatus,
+  uiYesNo,
+} from "../ui.js"
+import { colorPickerLabel, hexToRgb, modalWithRaw, readColorPicker, rgbToHex } from "../v2Components.js"
 import { formatDurationMs } from "./messages.js"
 
 /**
@@ -70,19 +86,6 @@ function clip(value: string, max: number): string {
   return `${text.slice(0, max - 1)}…`
 }
 
-function onOff(enabled: boolean): string {
-  return enabled ? `${appEmojiText("check")} Activé` : `${appEmojiText("cancel")} Désactivé`
-}
-
-function channelMention(channelId: string | null): string {
-  return channelId ? `<#${channelId}>` : "*Aucun*"
-}
-
-function roleMentions(ids: string[]): string {
-  if (ids.length === 0) return "*Aucun*"
-  return ids.map((id) => `<@&${id}>`).join(" ")
-}
-
 function dur(ms: number | null): string {
   return ms !== null ? formatDurationMs(ms) : "—"
 }
@@ -105,21 +108,31 @@ function entryCountLine(panel: RolePanel): string {
 export async function buildReactionRolesHome(client: Client, guild: Guild): Promise<ContainerBuilder[]> {
   const engine = client.reactionroles
   const panels = await engine.getPanels(guild.id)
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(appEmojiHeading("people", "Rôles-réactions")))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
-  container.addTextDisplayComponents((t) =>
-    t.setContent(
-      `> *Panels de rôles par réactions, boutons ou menus.*\n` +
-        `> *Créez un panel, ajoutez des entrées, puis **publiez-le** dans un salon.*\n\n` +
-        `> ${appEmojiText("cog")} **Panels :** \`${panels.length}\``
-    )
+  const published = panels.filter((panel) => panel.messageId !== null).length
+  const container = new ContainerBuilder().setAccentColor(stateAccent(published > 0))
+  container.addSectionComponents((section) =>
+    section
+      .addTextDisplayComponents((t) =>
+        t.setContent(
+          uiLines(
+            uiHeader("people", "Rôles-réactions", "Panels de rôles par réactions, boutons ou menus"),
+            "",
+            uiField(null, "Panels", `${uiCode(panels.length)} · ${uiCode(`${published} publié${published > 1 ? "s" : ""}`)}`)
+          )
+        )
+      )
+      .setButtonAccessory((btn) =>
+        btn.setCustomId(`${PREFIX}new`).setLabel("Créer").setEmoji(appEmojiComponent("add")).setStyle(ButtonStyle.Success)
+      )
   )
   container.addSeparatorComponents((s) => s.setDivider(true))
 
   if (panels.length === 0) {
-    container.addTextDisplayComponents((t) => t.setContent(`> *Aucun panel. Créez-en un.*`))
+    container.addTextDisplayComponents((t) =>
+      t.setContent(uiHint("Aucun panel — créez-en un, ajoutez des entrées puis publiez-le dans un salon"))
+    )
   } else {
+    container.addTextDisplayComponents((t) => t.setContent(uiSection("file", "Ouvrir un panel")))
     container.addActionRowComponents((row) =>
       row.setComponents(
         new StringSelectMenuBuilder()
@@ -128,32 +141,15 @@ export async function buildReactionRolesHome(client: Client, guild: Guild): Prom
           .addOptions(
             panels.slice(0, 25).map((panel) => ({
               label: clip(panel.name || panel.id, 100) || "Panel",
-              description: `${MODE_LABELS[panel.mode]} · ${panel.enabled ? "Activé" : "Désactivé"} · ${panel.entries.length} entrées`,
+              description: `${MODE_LABELS[panel.mode]} · ${panel.enabled ? "Activé" : "Désactivé"} · ${panel.entries.length} entrées${panel.messageId ? " · publié" : ""}`,
               value: panel.id,
+              emoji: appEmojiOrFallback(panel.enabled ? "check" : "cancel"),
             }))
           )
       )
     )
   }
-
-  container.addActionRowComponents((row) =>
-    row.setComponents(
-      new ButtonBuilder()
-        .setCustomId(`${PREFIX}new`)
-        .setLabel("Créer un panel")
-        .setEmoji(appEmojiComponent("add"))
-        .setStyle(ButtonStyle.Success)
-    )
-  )
-
-  const summary = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  summary.addTextDisplayComponents((t) =>
-    t.setContent(
-      `> ${appEmojiText("file")} **Total :** ${panels.length} · ` +
-        `**Publiés :** ${panels.filter((panel) => panel.messageId !== null).length}`
-    )
-  )
-  return [container, summary]
+  return [container]
 }
 
 export async function buildReactionRolesEditor(client: Client, guild: Guild, panel: RolePanel): Promise<ContainerBuilder[]> {
@@ -161,17 +157,20 @@ export async function buildReactionRolesEditor(client: Client, guild: Guild, pan
 }
 
 async function buildEditorContainers(_client: Client, _engine: ReactionRolesEngine, _guild: Guild, panel: RolePanel): Promise<ContainerBuilder[]> {
-  const header = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  header.addTextDisplayComponents((t) =>
-    t.setContent(appEmojiHeading("settings", `${clip(panel.name || "Panel", 40)} — ${MODE_LABELS[panel.mode]}`))
-  )
+  const header = new ContainerBuilder().setAccentColor(stateAccent(panel.enabled))
   header.addTextDisplayComponents((t) =>
     t.setContent(
-      `> **État :** ${onOff(panel.enabled)} · **Langue :** ${panel.language === "en" ? "English" : "Français"}\n` +
-        `> **Publié :** ${channelMention(panel.channelId)} · ${messageLink(panel)}\n` +
-        `> **Logs :** ${channelMention(panel.logChannelId)} · **Limite :** ${panel.maxRoles ?? "—"} rôles · **Cooldown :** ${dur(panel.cooldownMs)}\n` +
-        `> **DM :** ${panel.dmNotify ? "Oui" : "Non"} · **Rôles dangereux :** ${panel.allowDangerousRoles ? "Autorisés" : "Bloqués"}\n` +
-        `> ${appEmojiText("people")} **Entrées :** ${entryCountLine(panel)}`
+      uiLines(
+        uiHeader("settings", clip(panel.name || "Panel", 40), `Mode ${MODE_LABELS[panel.mode]} · ${panel.language === "en" ? "English" : "Français"}`),
+        "",
+        uiField(null, "État", uiStatus(panel.enabled)),
+        uiField(null, "Publication", `${uiChannel(panel.channelId)} · ${messageLink(panel)}`),
+        uiField(null, "Logs", uiChannel(panel.logChannelId)),
+        uiField(null, "Limites", `${uiCode(`${panel.maxRoles ?? "∞"} rôles`)} · cooldown ${uiCode(dur(panel.cooldownMs))}`),
+        uiField(null, "DM", uiYesNo(panel.dmNotify)),
+        uiField(null, "Rôles dangereux", panel.allowDangerousRoles ? `${appEmojiText("cancel")} Autorisés` : `${appEmojiText("check")} Bloqués`),
+        uiField("people", "Entrées", entryCountLine(panel))
+      )
     )
   )
   header.addActionRowComponents((row) =>
@@ -244,11 +243,12 @@ async function buildEditorContainers(_client: Client, _engine: ReactionRolesEngi
       new ButtonBuilder().setCustomId(`${PREFIX}lim:${panel.id}`).setLabel("Limites").setEmoji(appEmojiComponent("cog")).setStyle(ButtonStyle.Secondary),
       new ButtonBuilder()
         .setCustomId(`${PREFIX}dm:${panel.id}`)
-        .setLabel(panel.dmNotify ? "DM : Oui" : "DM : Non")
+        .setLabel("DM")
+        .setEmoji(appEmojiComponent(panel.dmNotify ? "check" : "cancel"))
         .setStyle(panel.dmNotify ? ButtonStyle.Success : ButtonStyle.Secondary),
       new ButtonBuilder()
         .setCustomId(`${PREFIX}dgr:${panel.id}`)
-        .setLabel(panel.allowDangerousRoles ? "Danger : Oui" : "Danger : Non")
+        .setLabel(panel.allowDangerousRoles ? "Rôles dangereux autorisés" : "Rôles dangereux bloqués")
         .setStyle(panel.allowDangerousRoles ? ButtonStyle.Danger : ButtonStyle.Secondary)
     )
   )
@@ -282,27 +282,36 @@ async function buildEditorContainers(_client: Client, _engine: ReactionRolesEngi
 }
 
 function buildEntryContainers(_client: Client, _engine: ReactionRolesEngine, panel: RolePanel, entry: RolePanelEntry): ContainerBuilder[] {
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
+  const container = new ContainerBuilder().setAccentColor(stateAccent(entry.enabled))
   container.addTextDisplayComponents((t) =>
     t.setContent(
-      appEmojiHeading("people", `Entrée — ${clip(entry.label || "(sans nom)", 40)} (${ENTRY_TYPE_LABELS[entry.entryType] ?? entry.entryType})`)
-    )
-  )
-  container.addSeparatorComponents((s) => s.setSpacing(1))
-  container.addTextDisplayComponents((t) =>
-    t.setContent(
-      `> **Activée :** ${onOff(entry.enabled)} · **Style bouton :** \`${entry.style}\`\n` +
-        `> **Emoji :** ${entry.emoji ? emojiDisplay(entry.emoji) : "*Aucun*"}\n` +
-        `> ${appEmojiText("people")} **Rôles :** ${roleMentions(entry.roles)}\n` +
-        `> ${appEmojiText("cancel")} **Rôles retirés à l'activation :** ${roleMentions(entry.removeRoles)}\n` +
-        `> **Durée :** ${dur(entry.durationMs)}\n` +
-        `> **Requis :** ${roleMentions(entry.requiredRoles)} · **Interdits :** ${roleMentions(entry.deniedRoles)}\n` +
-        `> **Âge compte :** ${dur(entry.minAccountAgeMs)} · **Âge membre :** ${dur(entry.minMemberAgeMs)}`
+      uiLines(
+        uiHeader(
+          "people",
+          clip(entry.label || "(sans nom)", 40),
+          `Entrée ${ENTRY_TYPE_LABELS[entry.entryType] ?? entry.entryType} · panel ${clip(panel.name || panel.id, 30)}`
+        ),
+        "",
+        uiField(null, "État", uiStatus(entry.enabled)),
+        uiField(null, "Emoji", entry.emoji ? emojiDisplay(entry.emoji) : "*Aucun*"),
+        uiField(null, "Style bouton", uiCode(entry.style)),
+        "",
+        uiSection("people", "Rôles"),
+        uiField(null, "Attribués", uiRoles(entry.roles)),
+        uiField(null, "Retirés à l'activation", uiRoles(entry.removeRoles)),
+        uiField(null, "Durée", entry.durationMs !== null ? uiCode(dur(entry.durationMs)) : "*Permanent*"),
+        "",
+        uiSection("cancel", "Restrictions"),
+        uiField(null, "Requis", uiRoles(entry.requiredRoles)),
+        uiField(null, "Interdits", uiRoles(entry.deniedRoles)),
+        uiField(null, "Âge du compte", entry.minAccountAgeMs !== null ? uiCode(dur(entry.minAccountAgeMs)) : "*Aucun*"),
+        uiField(null, "Ancienneté", entry.minMemberAgeMs !== null ? uiCode(dur(entry.minMemberAgeMs)) : "*Aucune*")
+      )
     )
   )
   container.addSeparatorComponents((s) => s.setDivider(true))
 
-  container.addTextDisplayComponents((t) => t.setContent(`**Editer** — rôles listés par ID ou mention (\`<@&…>\`), séparés par virgule ou espace.`))
+  container.addTextDisplayComponents((t) => t.setContent(uiHint("Rôles par ID ou mention (<@&…>), séparés par virgule ou espace")))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new ButtonBuilder().setCustomId(`${PREFIX}ecnt:${panel.id}:${entry.id}`).setLabel("Contenu").setEmoji(appEmojiComponent("cog")).setStyle(ButtonStyle.Secondary),
@@ -311,35 +320,39 @@ function buildEntryContainers(_client: Client, _engine: ReactionRolesEngine, pan
       new ButtonBuilder()
         .setCustomId(`${PREFIX}etgl:${panel.id}:${entry.id}`)
         .setLabel(entry.enabled ? "Désactiver" : "Activer")
+        .setEmoji(appEmojiComponent("power"))
         .setStyle(entry.enabled ? ButtonStyle.Danger : ButtonStyle.Success),
       new ButtonBuilder().setCustomId(`${PREFIX}eback:${panel.id}`).setLabel("Retour").setEmoji(appEmojiComponent("file")).setStyle(ButtonStyle.Secondary)
     )
   )
   container.addActionRowComponents((row) =>
     row.setComponents(
+      new ButtonBuilder().setCustomId(`${PREFIX}esc:${panel.id}:${entry.id}`).setLabel(`Style : ${entry.style}`).setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId(`${PREFIX}ebg:${panel.id}:${entry.id}`).setLabel("Vider les rôles").setStyle(ButtonStyle.Secondary),
       new ButtonBuilder()
         .setCustomId(`${PREFIX}edel:${panel.id}:${entry.id}`)
         .setLabel("Supprimer l'entrée")
         .setEmoji(appEmojiComponent("cancel"))
-        .setStyle(ButtonStyle.Danger),
-      new ButtonBuilder().setCustomId(`${PREFIX}esc:${panel.id}:${entry.id}`).setLabel(`Style : ${entry.style}`).setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId(`${PREFIX}ebg:${panel.id}:${entry.id}`).setLabel("Vider les rôles").setStyle(ButtonStyle.Secondary)
+        .setStyle(ButtonStyle.Danger)
     )
   )
   return [container]
 }
 
 function buildDeleteContainers(_client: Client, _engine: ReactionRolesEngine, panel: RolePanel): ContainerBuilder[] {
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
+  const container = new ContainerBuilder().setAccentColor(UI_ACCENT.danger)
   container.addTextDisplayComponents((t) =>
     t.setContent(
-      appEmojiHeading("cancel", "Supprimer le panel") +
-        `\n> *Le panel **${clip(panel.name || panel.id, 40)}** (${panel.entries.length} entrées) et toutes ses attributions seront effacés.*\n> *Confirmez :*`
+      uiLines(
+        uiHeader("cancel", "Supprimer le panel", "Action irréversible"),
+        "",
+        uiQuote(`Le panel **${clip(panel.name || panel.id, 40)}** (${panel.entries.length} entrées) et toutes ses attributions seront effacés.`)
+      )
     )
   )
   container.addActionRowComponents((row) =>
     row.setComponents(
-      new ButtonBuilder().setCustomId(`${PREFIX}dely:${panel.id}`).setLabel("Oui, supprimer").setStyle(ButtonStyle.Danger),
+      new ButtonBuilder().setCustomId(`${PREFIX}dely:${panel.id}`).setLabel("Oui, supprimer").setEmoji(appEmojiComponent("cancel")).setStyle(ButtonStyle.Danger),
       new ButtonBuilder().setCustomId(`${PREFIX}edit:${panel.id}`).setLabel("Annuler").setEmoji(appEmojiComponent("file")).setStyle(ButtonStyle.Secondary)
     )
   )
@@ -410,15 +423,18 @@ function buildNameModal(panel: RolePanel): ModalBuilder {
   )
 }
 
-function buildEmbed1Modal(panel: RolePanel): ModalBuilder {
-  return new ModalBuilder().setCustomId(`${MODAL_PREFIX}emb1:${panel.id}`).setTitle("Embed du panel").addComponents(
+function buildEmbed1Modal(panel: RolePanel): PanelModal {
+  const modal = new ModalBuilder().setCustomId(`${MODAL_PREFIX}emb1:${panel.id}`).setTitle("Embed du panel").addComponents(
     textRow("title", "Titre", panel.embed.title, TextInputStyle.Short, PANEL_LIMITS.MAX_EMBED_TITLE, false),
     textRow("description", "Description", panel.embed.description, TextInputStyle.Paragraph, PANEL_LIMITS.MAX_EMBED_DESCRIPTION, false),
-    textRow("color", "Couleur (hex #rrggbb)", panel.embed.color, TextInputStyle.Short, 7, false),
     textRow("image", "Image (URL)", panel.embed.image ?? "", TextInputStyle.Short, PANEL_LIMITS.MAX_EMBED_URL, false),
     textRow("footer", "Pied de page", panel.embed.footer ?? "", TextInputStyle.Short, PANEL_LIMITS.MAX_EMBED_FOOTER, false)
   )
+  const color = colorPickerLabel({ customId: "color", label: "Couleur de l'embed", defaultColor: hexToRgb(panel.embed.color), required: true })
+  return modalWithRaw(modal, [color], "end")
 }
+
+type PanelModal = ModalBuilder | ReturnType<ModalBuilder["toJSON"]>
 
 function buildEmbed2Modal(panel: RolePanel): ModalBuilder {
   return new ModalBuilder().setCustomId(`${MODAL_PREFIX}emb2:${panel.id}`).setTitle("Author / Champs / Miniature").addComponents(
@@ -680,7 +696,7 @@ export async function handleReactionRolesInteraction(client: Client, interaction
   }
 
   // ------------------------- Modals panel --------------------------------
-  const panelModalOpeners: Record<string, (panel: RolePanel) => ModalBuilder> = {
+  const panelModalOpeners: Record<string, (panel: RolePanel) => PanelModal> = {
     name: buildNameModal,
     emb1: buildEmbed1Modal,
     emb2: buildEmbed2Modal,
@@ -793,7 +809,8 @@ export async function handleReactionRolesInteraction(client: Client, interaction
       if (panel) {
         panel.embed.title = fields("title")
         panel.embed.description = fields("description")
-        if (/^#?[0-9a-fA-F]{6}$/.test(fields("color"))) panel.embed.color = fields("color")
+        const picked = readColorPicker(interaction, "color")
+        if (typeof picked === "number") panel.embed.color = rgbToHex(picked)
         panel.embed.image = fields("image") || null
         panel.embed.footer = fields("footer") || null
         await engine.savePanel(panel)

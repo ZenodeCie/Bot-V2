@@ -32,6 +32,8 @@ export interface Command {
   slashName?: string
   slashRegister?: boolean
   slashArgs?: (interaction: ChatInputCommandInteraction) => string[]
+  /** Commande restreinte : vérifiée avant toute exécution, refus journalisé (voir utils/devGuard.ts). */
+  access?: "owner" | "developer"
   execute: (client: Client, message: Message, args: string[]) => Promise<void> | void
   handleInteraction?: (client: Client, interaction: Interaction) => Promise<boolean> | boolean
 }

@@ -126,6 +126,20 @@ function collectOwnerIds(bot: BotConfig): string[] {
   return [...ids]
 }
 
+/**
+ * Développeurs de la plateforme (IDs par défaut + `OWNER_ID` défini par l'opérateur de la VM).
+ * Contrairement à `ownerId`, n'inclut jamais le client propriétaire du bot (`owner_zenode_id`) :
+ * ces IDs donnent accès à `eval`, donc à la machine partagée.
+ */
+function collectDeveloperIds(): string[] {
+  const ids = new Set<string>(DEFAULT_DEVELOPER_IDS)
+  for (const id of (process.env.OWNER_ID ?? "").split(",")) {
+    const trimmed = id.trim()
+    if (/^\d{17,22}$/.test(trimmed)) ids.add(trimmed)
+  }
+  return [...ids]
+}
+
 const alone = process.argv.includes("--alone") || process.env.STANDALONE === "1"
 const configPath = alone ? "" : resolveConfigPath()
 const bot = alone ? loadStandaloneBot() : loadBotJson(configPath)
@@ -153,6 +167,7 @@ export const botRuntime = {
   color,
   modules: Array.isArray(bot.modules) ? bot.modules.filter((item): item is string => typeof item === "string") : ["Base"],
   ownerId: collectOwnerIds(bot),
+  developerIds: collectDeveloperIds(),
   mongodbUri: process.env.MONGODB_URI ?? "",
   dataDir: resolve(dataRoot, bot.bot_id),
   raw: bot,
@@ -164,6 +179,7 @@ const config = {
   prefix: botRuntime.prefix,
   colors,
   ownerId: botRuntime.ownerId,
+  developerIds: botRuntime.developerIds,
   botId: botRuntime.botId,
   dataDir: botRuntime.dataDir,
 }

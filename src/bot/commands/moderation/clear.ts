@@ -1,7 +1,7 @@
-import { ApplicationCommandOptionType, PermissionFlagsBits, type Client, type Message } from "discord.js"
+import { ApplicationCommandOptionType, type Client, type Message } from "discord.js"
 import { extractReason, logCommandUse, replyError, requireGuild } from "../../utils/moderation/helpers.js"
 import { createCase, logModCase } from "../../utils/moderation/cases.js"
-import { appEmojiHeading } from "../../utils/appEmojis.js"
+import { uiCode, uiField, uiHeader, uiHint, uiLines } from "../../utils/ui.js"
 
 export default {
   name: "clear",
@@ -60,14 +60,15 @@ export default {
         embeds: [
           {
             title: " ",
-            description:
-              `${appEmojiHeading("cancel", "Messages supprimés")}\n` +
-              `> ***Salon :** <#${channel.id}>*\n` +
-              `> ***Demandé :** ${amount} • **Supprimé :** ${deleted}` +
-              (failed > 0 ? ` • **Échec (messages > 14 jours) :** ${failed}` : "") +
-              `*\n` +
-              `> ***Raison :** ${reason}*\n` +
-              `> ***Case :** ${c.caseIdFormatted}*`,
+            description: uiLines(
+              uiHeader("cancel", "Messages supprimés"),
+              "",
+              uiField(null, "Salon", `<#${channel.id}>`),
+              uiField(null, "Supprimés", `${uiCode(`${deleted}/${amount}`)}`),
+              failed > 0 && uiHint(`${failed} message${failed > 1 ? "s" : ""} de plus de 14 jours ignoré${failed > 1 ? "s" : ""}`),
+              uiField(null, "Raison", reason),
+              uiField(null, "Case", uiCode(c.caseIdFormatted))
+            ),
             color: 0x2ecc71,
           },
         ],

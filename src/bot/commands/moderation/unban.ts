@@ -3,7 +3,8 @@ import { ApplicationCommandOptionType } from "discord.js"
 import { extractReason, logCommandUse, replyError, requireGuild, resolveIdFromArg } from "../../utils/moderation/helpers.js"
 import { createCase, findActiveCase, logModCase, notifyUser, recordFailed, updateCaseDm, type DmResult } from "../../utils/moderation/cases.js"
 import { ACTION_LABELS } from "../../utils/moderation/schema.js"
-import { appEmojiHeading, appEmojiText } from "../../utils/appEmojis.js"
+import { appEmojiText } from "../../utils/appEmojis.js"
+import { uiCode, uiField, uiHeader, uiHint, uiLines } from "../../utils/ui.js"
 
 export default {
   name: "unban",
@@ -68,13 +69,15 @@ export default {
         embeds: [
           {
             title: " ",
-            description:
-              `${appEmojiHeading("check", "Utilisateur débanni")}\n` +
-              `> ***Utilisateur :** ${targetSnap.username} (\`${userId}\`)*\n` +
-              `> ***Raison :** ${reason}*\n` +
-              `> ***Case :** ${c.caseIdFormatted}*` +
-              (previousBan ? `\n> ***Bannissement d'origine :** ${previousBan.caseIdFormatted} (toujours consultable)*` : "") +
-              (dm.status === "failed" ? `\n> *${appEmojiText("cancel")} DM impossible à envoyer : ${dm.error}*` : ""),
+            description: uiLines(
+              uiHeader("check", "Utilisateur débanni"),
+              "",
+              uiField(null, "Utilisateur", `${targetSnap.username} (\`${userId}\`)`),
+              uiField(null, "Raison", reason),
+              uiField(null, "Case", uiCode(c.caseIdFormatted)),
+              previousBan && uiField(null, "Bannissement d'origine", `${previousBan.caseIdFormatted} (toujours consultable)`),
+              dm.status === "failed" && uiHint(`${appEmojiText("cancel")} DM impossible à envoyer : ${dm.error}`)
+            ),
             color: 0x2ecc71,
           },
         ],

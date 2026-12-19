@@ -11,6 +11,7 @@ import { botRuntime, colors } from "../../config.js"
 import { defaultMaxMemory, resolveSupportUrl } from "../../../shared/botConfig.js"
 import { appEmojiComponent, appEmojiText } from "../../utils/appEmojis.js"
 import formatTime from "../../utils/formatTime.js"
+import { uiCode, uiField, uiLines, uiProgress, uiSection } from "../../utils/ui.js"
 
 const COMPONENTS_V2_FLAGS = MessageFlags.IsComponentsV2
 const GITHUB_REPO = "https://github.com/ZenodeCie/Bot-V2"
@@ -133,10 +134,7 @@ async function buildContainer(client: Client, latencyMs: number): Promise<Contai
 
   container.addSectionComponents((section) =>
     section
-      .addTextDisplayComponents((t) => t.setContent(`# ${name}`))
-      .addTextDisplayComponents((t) =>
-        t.setContent(`> ${appEmojiText("check")} En ligne · \`${uptimeText}\``)
-      )
+      .addTextDisplayComponents((t) => t.setContent(`# ${name}\n-# ${appEmojiText("check")} En ligne depuis ${uptimeText}`))
       .setThumbnailAccessory((thumb) => thumb.setURL(avatar))
   )
 
@@ -144,26 +142,33 @@ async function buildContainer(client: Client, latencyMs: number): Promise<Contai
 
   container.addTextDisplayComponents((t) =>
     t.setContent(
-      `> ${appEmojiText("people")} **\`${formatNumber(guilds)}\`** serveurs\n` +
-        `> ${appEmojiText("people")} **\`${formatNumber(members)}\`** membres\n` +
-        `> ${appEmojiText("loop")} **\`${latencyMs} ms\`** latence`
-    )
-  )
-
-  container.addSeparatorComponents((s) => s.setSpacing(1))
-
-  container.addTextDisplayComponents((t) =>
-    t.setContent(
-      `${appEmojiText("pin")} **Hébergement**\n` +
-        `> **Serveur** \`${hostLabel()}\`\n` +
-        `> **RAM** \`${formatRam()}\` / \`${memoryLimit()} Mo\` · **CPU** \`${formatCpu()}\``
+      uiLines(
+        uiSection("people", "Statistiques"),
+        uiField(null, "Serveurs", uiCode(formatNumber(guilds))),
+        uiField(null, "Membres", uiCode(formatNumber(members))),
+        uiField(null, "Latence", uiCode(`${latencyMs} ms`))
+      )
     )
   )
 
   container.addSeparatorComponents((s) => s.setDivider(true))
 
   container.addTextDisplayComponents((t) =>
-    t.setContent(`${appEmojiText("settings")} **Développement**\n${buildGithubBlock(github)}`)
+    t.setContent(
+      uiLines(
+        uiSection("pin", "Hébergement"),
+        uiField(null, "Serveur", uiCode(hostLabel())),
+        uiField(null, "RAM", `${uiCode(`${formatRam()} / ${memoryLimit()} Mo`)}`),
+        `> ${uiProgress(process.memoryUsage().rss / 1024 / 1024, memoryLimit())}`,
+        uiField(null, "CPU", uiCode(formatCpu()))
+      )
+    )
+  )
+
+  container.addSeparatorComponents((s) => s.setDivider(true))
+
+  container.addTextDisplayComponents((t) =>
+    t.setContent(uiLines(uiSection("settings", "Développement"), buildGithubBlock(github)))
   )
 
   const buttons: ButtonBuilder[] = []

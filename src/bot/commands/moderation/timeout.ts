@@ -11,7 +11,8 @@ import {
 } from "../../utils/moderation/helpers.js"
 import { createCase, logModCase, notifyUser, recordDenied, recordFailed, updateCaseDm, type DmResult } from "../../utils/moderation/cases.js"
 import { ACTION_LABELS } from "../../utils/moderation/schema.js"
-import { appEmojiHeading, appEmojiText } from "../../utils/appEmojis.js"
+import { appEmojiText } from "../../utils/appEmojis.js"
+import { uiCode, uiField, uiHeader, uiHint, uiLines } from "../../utils/ui.js"
 
 const MAX_TIMEOUT_MS = 28 * 86_400_000
 
@@ -95,13 +96,15 @@ export default {
         embeds: [
           {
             title: " ",
-            description:
-              `${appEmojiHeading("loop", "Exclusion temporaire")}\n` +
-              `> ***Utilisateur :** ${target.username} (\`${target.id}\`)*\n` +
-              `> ***Raison :** ${reason}*\n` +
-              `> ***Durée :** ${duration / 1000}s (jusqu'au <t:${Math.floor(endAt / 1000)}:T>)*\n` +
-              `> ***Case :** ${c.caseIdFormatted}*` +
-              (dm.status === "failed" ? `\n> *${appEmojiText("cancel")} DM impossible à envoyer : ${dm.error}*` : ""),
+            description: uiLines(
+              uiHeader("loop", "Exclusion temporaire"),
+              "",
+              uiField(null, "Utilisateur", `${target.username} (\`${target.id}\`)`),
+              uiField(null, "Raison", reason),
+              uiField(null, "Durée", `${duration / 1000}s (jusqu'au <t:${Math.floor(endAt / 1000)}:T>)`),
+              uiField(null, "Case", uiCode(c.caseIdFormatted)),
+              dm.status === "failed" && uiHint(`${appEmojiText("cancel")} DM impossible à envoyer : ${dm.error}`)
+            ),
             color: 0x2ecc71,
           },
         ],

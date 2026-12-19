@@ -18,7 +18,7 @@ import {
   type MessageComponentInteraction,
 } from "discord.js"
 import { colors } from "../../config.js"
-import { appEmojiComponent, appEmojiHeading, appEmojiOrFallback, appEmojiText, type AppEmojiName } from "../appEmojis.js"
+import { appEmojiComponent, appEmojiOrFallback, type AppEmojiName } from "../appEmojis.js"
 import formatTime from "../formatTime.js"
 import parseTime from "../parseTime.js"
 import {
@@ -38,27 +38,29 @@ import {
   upsertReward,
   type LevelsConfig,
 } from "./schema.js"
+import {
+  stateAccent,
+  toggleButton,
+  uiChannel,
+  uiCode,
+  uiField,
+  uiHeader,
+  uiHint,
+  uiLines,
+  uiRoles,
+  uiSection,
+  uiStatus,
+  uiYesNo,
+  uiEmbed,
+} from "../ui.js"
 
 export const COMPONENTS_V2_FLAGS = MessageFlags.IsComponentsV2
-const CONTAINER_ACCENT = 0x36373e
 
 function compactDuration(ms: number): string {
   if (ms % 3_600_000 === 0) return `${ms / 3_600_000}h`
   if (ms % 60_000 === 0) return `${ms / 60_000}m`
   if (ms % 1000 === 0) return `${ms / 1000}s`
   return `${ms}ms`
-}
-
-function onOff(enabled: boolean): string {
-  return enabled ? `${appEmojiText("power")} Activé` : `${appEmojiText("power")} Désactivé`
-}
-
-function yesNo(value: boolean): string {
-  return value ? `${appEmojiText("check")} Oui` : `${appEmojiText("cancel")} Non`
-}
-
-function channelMention(channelId: string | null): string {
-  return channelId ? `<#${channelId}>` : "*Salon du message*"
 }
 
 function truncate(value: string, max: number): string {
@@ -69,7 +71,7 @@ function truncate(value: string, max: number): string {
 
 function rewardLine(guild: Guild, level: number, roleId: string): string {
   const role = guild.roles.cache.get(roleId)
-  return role ? `> Niveau \`${level}\` — ${role}` : `> Niveau \`${level}\` — \`${roleId}\``
+  return `> ${uiCode(`Niveau ${level}`)} → ${role ? `${role}` : uiCode(roleId)}`
 }
 
 export function buildLevelsEmbed(
@@ -78,9 +80,7 @@ export function buildLevelsEmbed(
   desc: string,
   color: `#${string}` | null = colors.prime
 ): EmbedBuilder {
-  const embed = new EmbedBuilder().setTitle(" ").setDescription(`${appEmojiHeading(name, title)}\n${desc}`)
-  if (color) embed.setColor(color)
-  return embed
+  return uiEmbed(name, title, desc, { color })
 }
 
 async function requireManageGuild(interaction: Interaction): Promise<boolean> {
@@ -100,26 +100,28 @@ async function requireManageGuild(interaction: Interaction): Promise<boolean> {
 }
 
 export function buildLevelsContainer(_client: Client, guild: Guild, config: LevelsConfig): ContainerBuilder[] {
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(`# ${appEmojiText("people")} 〃 Niveaux`))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
+  const container = new ContainerBuilder().setAccentColor(stateAccent(config.enabled))
   container.addTextDisplayComponents((t) =>
     t.setContent(
-      `> *Encouragez l'activité sur votre serveur avec un système de niveaux complet.*\n\n` +
-        `> ***État :** ${onOff(config.enabled)}*\n` +
-        `> ${appEmojiText("cog")} ***XP :** \`${config.xpMin}\`–\`${config.xpMax}\`*\n` +
-        `> ${appEmojiText("cog")} ***Cooldown :** \`${formatTime(config.cooldown)}\`*\n` +
-        `> ${appEmojiText("file")} ***Notifications :** ${
-          config.notifyEnabled ? `${appEmojiText("power")} ${channelMention(config.notifyChannelId)}` : `${appEmojiText("power")} Désactivées`
-        }*\n` +
-        `> ${appEmojiText("file")} **Message :** ${truncate(config.notifyMessage, 80)}\n` +
-        `> ${appEmojiText("people")} ***Cumul des rôles :** ${yesNo(config.stackRoles)}*\n` +
-        `> ${appEmojiText("file")} ***Salons ignorés :** ${
-          config.ignoredChannels.length > 0 ? config.ignoredChannels.map((id) => `<#${id}>`).join(" ") : "*Aucun*"
-        }*\n` +
-        `> ${appEmojiText("people")} ***Rôles ignorés :** ${
-          config.ignoredRoles.length > 0 ? config.ignoredRoles.map((id) => `<@&${id}>`).join(" ") : "*Aucun*"
-        }*`
+      uiLines(
+        uiHeader("people", "Niveaux", "Récompensez l'activité avec un système de niveaux complet"),
+        "",
+        uiField(null, "État", uiStatus(config.enabled)),
+        "",
+        uiSection("cog", "Gain d'XP"),
+        uiField(null, "Par message", `${uiCode(config.xpMin)} → ${uiCode(config.xpMax)}`),
+        uiField(null, "Cooldown", uiCode(formatTime(config.cooldown))),
+        uiField(null, "Cumul des rôles", uiYesNo(config.stackRoles)),
+        "",
+        uiSection("file", "Notifications"),
+        uiField(null, "État", uiStatus(config.notifyEnabled)),
+        config.notifyEnabled && uiField(null, "Salon", config.notifyChannelId ? uiChannel(config.notifyChannelId) : "*Salon du message*"),
+        uiHint(truncate(config.notifyMessage, 90)),
+        "",
+        uiSection("cancel", "Exclusions"),
+        uiField(null, "Salons ignorés", config.ignoredChannels.length ? uiCode(config.ignoredChannels.length) : "*Aucun*"),
+        uiField(null, "Rôles ignorés", uiRoles(config.ignoredRoles))
+      )
     )
   )
   container.addSeparatorComponents((s) => s.setDivider(true))
@@ -130,16 +132,8 @@ export function buildLevelsContainer(_client: Client, guild: Guild, config: Leve
         .setLabel(config.enabled ? "Désactiver" : "Activer")
         .setEmoji(appEmojiComponent("power"))
         .setStyle(config.enabled ? ButtonStyle.Danger : ButtonStyle.Success),
-      new ButtonBuilder()
-        .setCustomId("lv_notify")
-        .setLabel("Notifications")
-        .setEmoji(appEmojiComponent("power"))
-        .setStyle(config.notifyEnabled ? ButtonStyle.Success : ButtonStyle.Danger),
-      new ButtonBuilder()
-        .setCustomId("lv_stack")
-        .setLabel("Cumul des rôles")
-        .setEmoji(appEmojiComponent("power"))
-        .setStyle(config.stackRoles ? ButtonStyle.Success : ButtonStyle.Danger)
+      toggleButton(new ButtonBuilder(), "lv_notify", config.notifyEnabled).setLabel("Notifications"),
+      toggleButton(new ButtonBuilder(), "lv_stack", config.stackRoles).setLabel("Cumul des rôles")
     )
   )
   container.addActionRowComponents((row) =>
@@ -183,19 +177,19 @@ export function buildLevelsContainer(_client: Client, guild: Guild, config: Leve
         .setCustomId("lv_channel_clear")
         .setLabel("Retirer le salon")
         .setEmoji(appEmojiComponent("cancel"))
-        .setStyle(ButtonStyle.Danger)
+        .setStyle(ButtonStyle.Secondary)
         .setDisabled(!config.notifyChannelId),
       new ButtonBuilder()
         .setCustomId("lv_ignore_clear")
         .setLabel("Vider salons ignorés")
         .setEmoji(appEmojiComponent("cancel"))
-        .setStyle(ButtonStyle.Danger)
+        .setStyle(ButtonStyle.Secondary)
         .setDisabled(config.ignoredChannels.length === 0),
       new ButtonBuilder()
         .setCustomId("lv_ignore_roles_clear")
         .setLabel("Vider rôles ignorés")
         .setEmoji(appEmojiComponent("cancel"))
-        .setStyle(ButtonStyle.Danger)
+        .setStyle(ButtonStyle.Secondary)
         .setDisabled(config.ignoredRoles.length === 0)
     )
   )
@@ -203,9 +197,9 @@ export function buildLevelsContainer(_client: Client, guild: Guild, config: Leve
   const rewardLines =
     config.rewards.length > 0
       ? config.rewards.slice(0, 8).map((item) => rewardLine(guild, item.level, item.roleId)).join("\n")
-      : "> *Aucun rôle de récompense.*"
+      : uiHint("Aucun rôle de récompense — ajoutez-en un ci-dessous")
   container.addTextDisplayComponents((t) =>
-    t.setContent(`${appEmojiText("people")} **Rôles de récompense (${config.rewards.length})**\n${rewardLines}`)
+    t.setContent(uiLines(uiSection("people", `Récompenses ${uiCode(config.rewards.length)}`), rewardLines))
   )
   container.addActionRowComponents((row) =>
     row.setComponents(

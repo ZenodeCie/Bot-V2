@@ -9,8 +9,8 @@ import {
   resolveTarget,
 } from "../../utils/moderation/helpers.js"
 import { createCase, logModCase, recordFailed } from "../../utils/moderation/cases.js"
-import { ACTION_LABELS, Warning, formatWarningId } from "../../utils/moderation/schema.js"
-import { appEmojiHeading } from "../../utils/appEmojis.js"
+import { Warning, formatWarningId } from "../../utils/moderation/schema.js"
+import { uiCode, uiField, uiHeader, uiLines } from "../../utils/ui.js"
 
 export default {
   name: "unwarn",
@@ -90,13 +90,15 @@ export default {
         embeds: [
           {
             title: " ",
-            description:
-              `${appEmojiHeading("check", "Avertissement révoqué")}\n` +
-              `> ***Utilisateur :** <@${target.id}> (\`${target.id}\`)*\n` +
-              `> ***Avertissement :** ${formatWarningId(warningId)}*\n` +
-              `> ***Raison :** ${reason}*\n` +
-              `> ***Case d'origine :** ${warning.caseIdFormatted}*\n` +
-              `> ***Case de révocation :** ${c.caseIdFormatted}*`,
+            description: uiLines(
+              uiHeader("check", "Avertissement révoqué"),
+              "",
+              uiField(null, "Utilisateur", `<@${target.id}> (\`${target.id}\`)`),
+              uiField(null, "Avertissement", formatWarningId(warningId)),
+              uiField(null, "Raison", reason),
+              uiField(null, "Case d'origine", uiCode(warning.caseIdFormatted)),
+              uiField(null, "Case de révocation", uiCode(c.caseIdFormatted))
+            ),
             color: 0xf39c12,
           },
         ],

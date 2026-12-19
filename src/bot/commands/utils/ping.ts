@@ -1,9 +1,15 @@
 import type { Client, Message } from "discord.js"
 import { EmbedBuilder } from "discord.js"
 import { colors } from "../../config.js"
-import { appEmojiHeading } from "../../utils/appEmojis.js"
 import buildErrorEmbed from "../../utils/errorEmbed.js"
 import formatTime from "../../utils/formatTime.js"
+import { uiCode, uiField, uiHeader, uiLines } from "../../utils/ui.js"
+
+/** Pastille de qualité : < 150 ms bon, < 400 ms moyen, au-delà lent. */
+function latencyLabel(ms: number): string {
+  const dot = ms < 0 ? "⚪" : ms < 150 ? "🟢" : ms < 400 ? "🟡" : "🔴"
+  return `${dot} ${uiCode(ms < 0 ? "—" : `${ms} ms`)}`
+}
 
 export default {
   name: "ping",
@@ -24,10 +30,13 @@ export default {
     const embed = new EmbedBuilder()
       .setTitle(" ")
       .setDescription(
-        `${appEmojiHeading("loop", "Latency")}\n` +
-        `> ***Websocket:** \`${_client.ws.ping}ms\`*\n` +
-        `> ***API:** \`${sent.createdTimestamp - _message.createdTimestamp}ms\`*\n` +
-        `> ***Uptime:** \`${formatTime(_client.uptime ?? 0)}\`*`
+        uiLines(
+          uiHeader("loop", "Latence", "État de la connexion du bot"),
+          "",
+          uiField(null, "Websocket", latencyLabel(_client.ws.ping)),
+          uiField(null, "API", latencyLabel(apiping)),
+          uiField(null, "Uptime", uiCode(formatTime(_client.uptime ?? 0)))
+        )
       )
       .setFooter({ text: _message.author.tag, iconURL: _message.author.displayAvatarURL() })
       .setThumbnail(String(_client.user?.displayAvatarURL()))

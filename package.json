@@ -1,6 +1,6 @@
 {
   "name": "zenode-vm-host",
-  "version": "2.3.1",
+  "version": "2.3.168",
   "description": "ZenodeBots VM host agent — orchestrates N Discord bot processes via PM2 and talks to dfb-vm-core.",
   "type": "module",
   "scripts": {
@@ -13,7 +13,8 @@
     "pm2:start": "pm2 start ecosystem.config.cjs",
     "pm2:stop": "pm2 stop zenode-vm-host",
     "pm2:logs": "pm2 logs zenode-vm-host",
-    "migrate:mongo": "tsc && node dist/scripts/migrateSharedMongo.js"
+    "migrate:mongo": "tsc && node dist/scripts/migrateSharedMongo.js",
+    "doctor": "tsc && node dist/scripts/doctor.js"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

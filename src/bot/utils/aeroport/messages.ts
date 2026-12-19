@@ -9,7 +9,8 @@ import {
   type User,
 } from "discord.js"
 import { colors } from "../../config.js"
-import { appEmojiHeading, type AppEmojiName } from "../appEmojis.js"
+import { type AppEmojiName } from "../appEmojis.js"
+import { uiEmbed } from "../ui.js"
 import {
   getConfig,
   type AeroportConfig,
@@ -30,9 +31,7 @@ export function buildAeroportEmbed(
   desc: string,
   color: `#${string}` | null = colors.prime
 ): EmbedBuilder {
-  const embed = new EmbedBuilder().setTitle(" ").setDescription(`${appEmojiHeading(name, title)}\n${desc}`)
-  if (color) embed.setColor(color)
-  return embed
+  return uiEmbed(name, title, desc, { color })
 }
 
 function clip(value: string, max: number): string {

@@ -1,7 +1,6 @@
 import type { Client, Interaction, Message } from "discord.js"
 import {
   ApplicationCommandOptionType,
-  ButtonBuilder,
   ButtonStyle,
   ContainerBuilder,
   LabelBuilder,
@@ -11,7 +10,9 @@ import {
 } from "discord.js"
 import config from "../../config.js"
 import { appEmojiComponent, appEmojiText } from "../../utils/appEmojis.js"
+import { UI_ACCENT, stateAccent, uiField, uiHeader, uiHint, uiLines, uiNormalize, uiSection } from "../../utils/ui.js"
 import buildErrorEmbed from "../../utils/errorEmbed.js"
+import { isBotOwner } from "../../utils/devGuard.js"
 import {
   getPremiumConfig,
   resetPremiumConfig,
@@ -21,7 +22,6 @@ import {
 } from "../../utils/premium.js"
 
 const COMPONENTS_V2_FLAGS = MessageFlags.IsComponentsV2
-const CONTAINER_ACCENT = 0x36373e
 const RESET_VALUE = "__reset__"
 
 function roleToId(arg: string): string | null {
@@ -48,20 +48,21 @@ export function buildPremiumContainer(client: Client, cfg: PremiumConfigDoc): Co
   const guild = cfg.premiumServerId ? (client.guilds.cache.get(cfg.premiumServerId) ?? null) : null
   const role = guild && cfg.boosterRoleId ? (guild.roles.cache.get(cfg.boosterRoleId) ?? null) : null
 
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(`# ${appEmojiText("cog")} 〃 Configuration premium`))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
+  const container = new ContainerBuilder().setAccentColor(stateAccent(Boolean(guild && role)))
   container.addTextDisplayComponents((t) =>
     t.setContent(
-      `> *Les membres **premium** sont les personnes possédant le rôle boosteur sur le serveur premium.*\n\n` +
-        `> ${appEmojiText("pin")} ***Serveur premium :** ${guild ? `${guild.name} (\`${guild.id}\`)` : "*Aucun*"}*\n` +
-        `> ${appEmojiText("people")} ***Rôle boosteur :** ${role ? `${role.name} ${role}` : "*Aucun*"}*\n` +
-        `> ***Statut :** ${statusText(cfg, guild, role)}*`
+      uiLines(
+        uiHeader("cog", "Configuration premium", "Premium = membres ayant le rôle boosteur sur le serveur premium"),
+        "",
+        uiField(null, "Statut", statusText(cfg, guild, role)),
+        uiField("pin", "Serveur premium", guild ? `${guild.name} (\`${guild.id}\`)` : "*Aucun*"),
+        uiField("people", "Rôle boosteur", role ? `${role.name} ${role}` : "*Aucun*")
+      )
     )
   )
   container.addSeparatorComponents((s) => s.setDivider(true))
 
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("pin")} **Choisir le serveur premium**`))
+  container.addTextDisplayComponents((t) => t.setContent(uiSection("pin", "Serveur premium")))
   const guildOptions = [...client.guilds.cache.values()]
     .sort((a, b) => a.name.localeCompare(b.name))
     .slice(0, 25)
@@ -79,17 +80,17 @@ export function buildPremiumContainer(client: Client, cfg: PremiumConfigDoc): Co
   )
   if (client.guilds.cache.size > 25) {
     container.addTextDisplayComponents((t) =>
-      t.setContent(`> *Seuls les 25 premiers serveurs sont listés — utilisez \`${config.prefix}oc server <id>\` pour les autres.*`)
+      t.setContent(uiHint(`Seuls les 25 premiers serveurs sont listés — utilisez ${config.prefix}oc server <id> pour les autres`))
     )
   }
   container.addSeparatorComponents((s) => s.setDivider(true))
 
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("people")} **Rôle boosteur**`))
+  container.addTextDisplayComponents((t) => t.setContent(uiSection("people", "Rôle boosteur")))
   container.addSectionComponents((sectionBuilder) =>
     sectionBuilder
       .addTextDisplayComponents((t) =>
         t.setContent(
-          `**Définir le rôle boosteur**\n> ${
+          `> ${
             role
               ? `${role.name} ${role}`
               : cfg.boosterRoleId && guild
@@ -103,6 +104,7 @@ export function buildPremiumContainer(client: Client, cfg: PremiumConfigDoc): Co
       .setButtonAccessory((btn) =>
         btn
           .setCustomId("oc_role_btn")
+          .setLabel("Définir")
           .setEmoji(appEmojiComponent("cog"))
           .setStyle(ButtonStyle.Secondary)
           .setDisabled(!cfg.premiumServerId)
@@ -111,8 +113,10 @@ export function buildPremiumContainer(client: Client, cfg: PremiumConfigDoc): Co
   container.addSeparatorComponents((s) => s.setDivider(true))
   container.addSectionComponents((sectionBuilder) =>
     sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Réinitialiser toute la configuration**"))
-      .setButtonAccessory((btn) => btn.setCustomId("oc_reset_btn").setEmoji(appEmojiComponent("loop")).setStyle(ButtonStyle.Danger))
+      .addTextDisplayComponents((t) => t.setContent(uiHint("Effacer serveur premium et rôle boosteur")))
+      .setButtonAccessory((btn) =>
+        btn.setCustomId("oc_reset_btn").setLabel("Réinitialiser").setEmoji(appEmojiComponent("loop")).setStyle(ButtonStyle.Danger)
+      )
   )
 
   return [container]
@@ -125,7 +129,7 @@ async function handlePanelInteraction(client: Client, interaction: Interaction):
   const customId = interaction.customId
   if (!customId.startsWith("oc_")) return false
 
-  if (!config.ownerId.includes(interaction.user.id)) {
+  if (!isBotOwner(interaction.user.id)) {
     if (interaction.isRepliable()) {
       await interaction
         .reply({ content: "> *Cette commande est réservée au propriétaire du bot.*", flags: MessageFlags.Ephemeral })
@@ -284,6 +288,7 @@ export default {
   slashName: "config",
   aliases: ["ownconfig", "oc"],
   permissions: [],
+  access: "owner" as const,
   usage: "[panel|server <id>|role <id|@rôle>|reset]",
   slash: [
     {
@@ -302,7 +307,7 @@ export default {
   ],
 
   async execute(client: Client, _message: Message, args: string[]) {
-    if (!config.ownerId.includes(_message.author.id)) return
+    if (!isBotOwner(_message.author.id)) return
 
     console.log(
       `Command own-config used by ${_message.author.tag} (${_message.author.id}) in the guild ${_message.guild?.name} (${_message.guild?.id}${_message.guild?.vanityURLCode ? ` / .gg/${_message.guild?.vanityURLCode}` : ""})`
@@ -326,10 +331,10 @@ export default {
           {
             title: " ",
             description:
-              `# ${appEmojiText("check")} 〃 Serveur premium défini\n` +
+              uiNormalize(uiHeader("check", "Serveur premium défini") + "\n" +
               `> ***Serveur :** ${guild.name} (\`${guild.id}\`)*\n` +
-              `> *Le rôle boosteur a été réinitialisé, définissez-le depuis le panneau \`${config.prefix}oc\`.*`,
-            color: 0x2b2d31,
+              `> *Le rôle boosteur a été réinitialisé, définissez-le depuis le panneau \`${config.prefix}oc\`.*`),
+            color: UI_ACCENT.on,
           },
         ],
       })
@@ -356,11 +361,11 @@ export default {
           {
             title: " ",
             description:
-              `# ${appEmojiText("check")} 〃 Rôle boosteur défini\n` +
+              uiNormalize(uiHeader("check", "Rôle boosteur défini") + "\n" +
               `> ***Serveur premium :** ${guild?.name} (\`${guild?.id}\`)*\n` +
               `> ***Rôle boosteur :** ${role.name} ${role}*\n` +
-              `> *Le système premium est désormais **actif** : les membres avec ce rôle sont premium.*`,
-            color: 0x2b2d31,
+              `> *Le système premium est désormais **actif** : les membres avec ce rôle sont premium.*`),
+            color: UI_ACCENT.on,
           },
         ],
       })
@@ -374,9 +379,9 @@ export default {
           {
             title: " ",
             description:
-              `# ${appEmojiText("check")} 〃 Configuration premium réinitialisée\n` +
-              `> *Serveur premium et rôle boosteur ont été effacés.*`,
-            color: 0x2b2d31,
+              uiNormalize(uiHeader("check", "Configuration premium réinitialisée") + "\n" +
+              `> *Serveur premium et rôle boosteur ont été effacés.*`),
+            color: UI_ACCENT.on,
           },
         ],
       })

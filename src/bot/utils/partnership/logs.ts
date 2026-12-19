@@ -1,6 +1,7 @@
-import { EmbedBuilder, type Client, type ColorResolvable } from "discord.js"
+import { EmbedBuilder, type Client } from "discord.js"
 import { colors } from "../../config.js"
-import { appEmojiHeading, type AppEmojiName } from "../appEmojis.js"
+import { type AppEmojiName } from "../appEmojis.js"
+import { uiEmbed } from "../ui.js"
 
 export function buildPartnershipEmbed(
   name: AppEmojiName,
@@ -8,9 +9,7 @@ export function buildPartnershipEmbed(
   desc: string,
   color: `#${string}` | null = colors.prime
 ): EmbedBuilder {
-  const embed = new EmbedBuilder().setTitle(" ").setDescription(`${appEmojiHeading(name, title)}\n${desc}`)
-  if (color) embed.setColor(color as ColorResolvable)
-  return embed
+  return uiEmbed(name, title, desc, { color, timestamp: true })
 }
 
 export async function sendToChannel(client: Client, channelId: string | null, embed: EmbedBuilder, extra: Record<string, unknown> = {}): Promise<string | null> {

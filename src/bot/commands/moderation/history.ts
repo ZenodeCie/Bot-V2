@@ -3,7 +3,8 @@ import { ApplicationCommandOptionType } from "discord.js"
 import { formatDate, logCommandUse, replyError, requireGuild, resolveTarget } from "../../utils/moderation/helpers.js"
 import { ModCase, Warning, ACTION_EMOJIS, ACTION_LABELS, STATUS_LABELS } from "../../utils/moderation/schema.js"
 import { buildNavRow, handlePageNav, type PageRenderResult } from "../../utils/moderation/pagination.js"
-import { appEmojiHeading, appEmojiText } from "../../utils/appEmojis.js"
+import { appEmojiText } from "../../utils/appEmojis.js"
+import { uiCode, uiField, uiHeader, uiHint, uiLines } from "../../utils/ui.js"
 
 const PER_PAGE = 6
 
@@ -17,22 +18,25 @@ async function renderHistoryPage(guildId: string, userId: string, page: number):
 
   const lines = slice.map((c) => {
     const duration =
-      c.duration && c.duration > 0 ? ` • **Durée :** ${c.duration / 1000}s` : ""
-    const linked = c.linkedCaseIdFormatted ? ` • **Liée :** ${c.linkedCaseIdFormatted}` : ""
-    return (
-      `> **${c.caseIdFormatted}** — ${appEmojiText(ACTION_EMOJIS[c.action])} **${ACTION_LABELS[c.action]}** — \`${STATUS_LABELS[c.status]}\`${duration}${linked}\n` +
-      `> ***Raison :** ${c.reason}*\n` +
-      `> ***Modérateur :** ${c.moderatorUsername} (\`${c.moderatorId ?? "auto"}\`) • ${formatDate(c.startedAt)} (<t:${Math.floor(c.startedAt / 1000)}:R>)*`
+      c.duration && c.duration > 0 ? ` · ${c.duration / 1000}s` : ""
+    const linked = c.linkedCaseIdFormatted ? ` · liée à ${c.linkedCaseIdFormatted}` : ""
+    return uiLines(
+      `> ${appEmojiText(ACTION_EMOJIS[c.action])} ${uiCode(c.caseIdFormatted)} **${ACTION_LABELS[c.action]}** · ${STATUS_LABELS[c.status]}${duration}${linked}`,
+      uiField(null, "Raison", c.reason),
+      uiHint(`Par ${c.moderatorUsername} · ${formatDate(c.startedAt)} · <t:${Math.floor(c.startedAt / 1000)}:R>`)
     )
   })
 
   const embed = {
     title: " ",
-    description:
-      `${appEmojiHeading("file", `Historique de modération de <@${userId}> (\`${userId}\`)`)}\n` +
-      `> ***Cas enregistrés :** ${all.length} • Avertissements actifs : ${activeWarnings}*\n\n` +
-      (lines.join("\n\n") || "> *Aucune action de modération enregistrée.*") +
-      `\n\n> ***Page :** ${safe + 1}/${totalPages}*`,
+    description: uiLines(
+      uiHeader("file", "Historique de modération", `<@${userId}> · page ${safe + 1}/${totalPages}`),
+      "",
+      uiField(null, "Cas enregistrés", uiCode(all.length)),
+      uiField(null, "Avertissements actifs", uiCode(activeWarnings)),
+      "",
+      lines.join("\n\n") || uiHint("Aucune action de modération enregistrée")
+    ),
     color: 0xf47c0b,
   }
 

@@ -1,6 +1,7 @@
 import { EmbedBuilder, type Client, type Guild, type GuildMember, type Message } from "discord.js"
 import { colors } from "../../config.js"
-import { appEmojiHeading, type AppEmojiName } from "../appEmojis.js"
+import { type AppEmojiName } from "../appEmojis.js"
+import { uiEmbed } from "../ui.js"
 import buildErrorEmbed from "../errorEmbed.js"
 
 export function logCommandUse(name: string, message: Message): void {
@@ -27,9 +28,7 @@ export function buildModEmbed(
   desc: string,
   color: `#${string}` | null = colors.red
 ): EmbedBuilder {
-  const embed = new EmbedBuilder().setTitle(" ").setDescription(`${appEmojiHeading(name, title)}\n${desc}`)
-  if (color) embed.setColor(color)
-  return embed
+  return uiEmbed(name, title, desc, { color })
 }
 
 export function resolveIdFromArg(arg: string): string | null {
@@ -46,6 +45,22 @@ export function resolveChannelIdFromArg(arg: string): string | null {
   if (mention) return mention[1]
   if (/^\d{17,20}$/.test(trimmed)) return trimmed
   return null
+}
+
+export function resolveRoleIdFromArg(arg: string): string | null {
+  const trimmed = arg.trim()
+  const mention = /^<@&(\d{17,20})>$/.exec(trimmed)
+  if (mention) return mention[1]
+  if (/^\d{17,20}$/.test(trimmed)) return trimmed
+  return null
+}
+
+/** Rôle par mention, ID ou nom exact (insensible à la casse). */
+export function findRole(guild: Guild, arg: string) {
+  const id = resolveRoleIdFromArg(arg)
+  if (id) return guild.roles.cache.get(id) ?? null
+  const name = arg.trim().toLowerCase()
+  return name ? (guild.roles.cache.find((role) => role.name.toLowerCase() === name) ?? null) : null
 }
 
 export function extractReason(args: string[], fromIndex: number): string {

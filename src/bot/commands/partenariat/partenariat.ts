@@ -1,8 +1,8 @@
 import type { Client, Message } from "discord.js"
+import { uiHeader, uiNormalize } from "../../utils/ui.js"
 import { ApplicationCommandOptionType, type ChatInputCommandInteraction } from "discord.js"
 import { extractReason, logCommandUse, replyError, requireGuild, resolveChannelIdFromArg } from "../../utils/moderation/helpers.js"
 import { buildNavRow, handlePageNav, type PageRenderResult } from "../../utils/moderation/pagination.js"
-import { appEmojiHeading, appEmojiText } from "../../utils/appEmojis.js"
 import { buildPartnershipEmbed } from "../../utils/partnership/logs.js"
 import { checkCooldown, handlePartnershipButton, postReviewRequest } from "../../utils/partnership/engine.js"
 import formatTime from "../../utils/formatTime.js"
@@ -56,10 +56,10 @@ async function renderPartnersPage(guildId: string, _target: string, page: number
   const embed = {
     title: " ",
     description:
-      `${appEmojiHeading("people", "Partenaires actifs")}\n` +
+      uiNormalize(`${uiHeader("people", "Partenaires actifs")}\n` +
       `> ***Total :** ${total}*\n\n` +
       (lines.join("\n\n") || "> *Aucun partenariat actif.*") +
-      `\n\n> ***Page :** ${safe + 1}/${totalPages}*`,
+      `\n\n> ***Page :** ${safe + 1}/${totalPages}*`),
     color: 0x5865f2,
   }
 

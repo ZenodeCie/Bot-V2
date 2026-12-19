@@ -1,6 +1,6 @@
 import { ApplicationCommandOptionType, MessageFlags, type Client, type Message } from "discord.js"
+import { uiHeader, uiNormalize } from "../../utils/ui.js"
 import buildErrorEmbed from "../../utils/errorEmbed.js"
-import { appEmojiHeading } from "../../utils/appEmojis.js"
 import { slashInteractionOf } from "../../utils/slash.js"
 
 export default {
@@ -47,7 +47,7 @@ export default {
           embeds: [
             {
               title: " ",
-              description: `${appEmojiHeading("check", "Message envoyé")}\n> ***Salon :** <#${channel.id}>`,
+              description: uiNormalize(`${uiHeader("check", "Message envoyé")}\n> ***Salon :** <#${channel.id}>`),
               color: 0x2ecc71,
             },
           ],

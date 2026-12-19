@@ -138,7 +138,9 @@ npm run start:alone:wb
 Prérequis en mode alone (variables de la section C du `.env`) :
 - `BOT_TOKEN` → obligatoire.
 - `PREFIX`, `BOT_NAME`, `BOT_STATUS`, `BOT_COLOR`, `MODULES` → optionnels.
-- `OWNER_ID` → IDs Discord admin (commandes dev).
+- `OWNER_ID` → IDs Discord des **développeurs** (commandes dev, dont `eval` qui donne accès à la machine). Le propriétaire du bot côté Core (`owner_zenode_id`) n'a accès qu'aux commandes « owner » (`own-config`), jamais à `eval`.
+- `MAINTENANCE=true` (+ `MAINTENANCE_MESSAGE` optionnel) → les commandes répondent un message de maintenance, sauf pour les développeurs.
+- `DISABLE_EVAL=true` → désactive complètement `eval` (recommandé en production). Chaque usage d'une commande restreinte, autorisé ou refusé, est journalisé (`[Security]`), et les secrets (token, clés, URI Mongo) sont masqués dans les sorties.
 - `APPLICATION_EMOJIS` → emojis personnalisés en JSON d'IDs snowflake (`{"cancel":"123…","check":"456…"}`, clés : `cancel`, `add`, `settings`, `power`, `pin`, `people`, `loop`, `file`, `cog`, `check`). Optionnel : sans cette variable, le bot résout automatiquement ses emojis au démarrage — d'abord ses **emojis d'application** Discord, puis le **pack d'emojis d'un serveur** où il est présent (noms identiques aux clés, insensible à la casse). La variable ne sert qu'à forcer/écraser des IDs. Fallback unicode pour les clés introuvables.
 
 En mode alone, le `--config` est ignoré : si vous voulez relancer un bot avec sa config de fichier, utilisez plutôt `npm run start:bot -- --config configs/{bot_id}.json`.
@@ -286,6 +288,7 @@ Heartbeat Discord : `data/{bot_id}/runtime.json` (toutes les 5 s). Fichier > 30 
 | `npm run pm2:stop` | `pm2 stop zenode-vm-host` |
 | `npm run pm2:logs` | `pm2 logs zenode-vm-host` |
 | `npm run migrate:mongo` | Compile + fusionne les anciennes bases mongo |
+| `npm run doctor` | Diagnostic de la VM (Node, .env, PM2, MongoDB, permissions des configs) — n'affiche aucun secret |
 
 ---
 

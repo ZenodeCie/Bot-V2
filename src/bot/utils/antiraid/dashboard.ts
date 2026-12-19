@@ -2,22 +2,34 @@ import {
   ButtonBuilder,
   ButtonStyle,
   ChannelSelectMenuBuilder,
-  ChannelType,
   ContainerBuilder,
   MessageFlags,
   RoleSelectMenuBuilder,
-  SectionBuilder,
-  SeparatorBuilder,
   StringSelectMenuBuilder,
-  TextDisplayBuilder,
   UserSelectMenuBuilder,
   type Client,
   type Guild,
   type Interaction,
   type MessageComponentInteraction,
 } from "discord.js"
-import { appEmojiComponent, appEmojiHeading, appEmojiOrFallback, appEmojiText, type AppEmojiName } from "../appEmojis.js"
+import { appEmojiComponent, appEmojiText, type AppEmojiName } from "../appEmojis.js"
 import formatTime from "../formatTime.js"
+import {
+  UI_ACCENT,
+  addHeader,
+  addToggleHeader,
+  addToggleRow,
+  stateAccent,
+  uiCode,
+  uiField,
+  uiHeader,
+  uiHint,
+  uiLines,
+  uiRole,
+  uiSection,
+  uiStatus,
+  uiYesNo,
+} from "../ui.js"
 import parseTime from "../parseTime.js"
 import {
   AntiRaid,
@@ -60,20 +72,6 @@ export const CUSTOM_ID = {
 
 const COMPONENTS_V2_FLAGS = MessageFlags.IsComponentsV2
 
-const section = (content: string, accessory: (btn: ButtonBuilder) => ButtonBuilder): SectionBuilder => {
-  const builder = new SectionBuilder().addTextDisplayComponents((text) => text.setContent(content))
-  builder.setButtonAccessory(accessory)
-  return builder
-}
-
-const text = (content: string): TextDisplayBuilder => new TextDisplayBuilder().setContent(content)
-
-const separator = (divider = false): SeparatorBuilder => {
-  const builder = new SeparatorBuilder()
-  if (divider) builder.setDivider(true)
-  return builder
-}
-
 const CONTAINER_ACCENT = 0x36373e
 
 const MODULE_EMOJIS: Record<ModuleName, AppEmojiName> = {
@@ -86,10 +84,6 @@ const MODULE_EMOJIS: Record<ModuleName, AppEmojiName> = {
   nuke: "cancel",
   selfbots: "loop",
   badword: "cancel",
-}
-
-function moduleState(module: { enabled: boolean }): string {
-  return `${appEmojiText("power")} ${module.enabled ? "Activé" : "Désactivé"}`
 }
 
 async function updatePanel(interaction: MessageComponentInteraction, containers: ContainerBuilder[]) {
@@ -122,35 +116,24 @@ export function buildModuleContainer(client: Client, guild: Guild, config: AntiR
   const module = config.modules[selected]
   const threshold =
     module.interval > 0
-      ? `\`${module.limit}\` actions / \`${formatTime(module.interval)}\``
-      : "`comportement` (sans seuil)"
+      ? `${uiCode(`${module.limit} actions`)} en ${uiCode(formatTime(module.interval))}`
+      : "*Comportemental (sans seuil)*"
 
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(appEmojiHeading(MODULE_EMOJIS[selected], MODULE_LABELS[selected])))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
-  container.addTextDisplayComponents((t) =>
-    t.setContent(
-      `> ***État:** ${moduleState(module)}*\n` +
-        `> ${appEmojiText("cog")} ***Seuil:** ${threshold}*\n` +
-        `> ${appEmojiText("cancel")} ***Punition:** ${PUNISHMENT_LABELS[module.punishment]}*\n` +
-        `> ${appEmojiText("loop")} ***Durée:** ${module.duration > 0 ? formatTime(module.duration) : "Définitif"}*\n` +
-        (module.maxAge > 0 ? `> ${appEmojiText("loop")} ***Âge max du compte:** ${formatTime(module.maxAge)}*\n` : "") +
-        (module.role ? `> ${appEmojiText("people")} ***Rôle:** <@&${module.role}>*\n` : "")
-    )
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Activation**\n> ${moduleState(module)}`))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId(`ar_mod_toggle_${selected}`)
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(module.enabled ? ButtonStyle.Danger : ButtonStyle.Success)
-      )
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
+  const container = new ContainerBuilder().setAccentColor(stateAccent(module.enabled))
+  addToggleHeader(container, {
+    emoji: MODULE_EMOJIS[selected],
+    title: MODULE_LABELS[selected],
+    subtitle: "Module anti-raid",
+    enabled: module.enabled,
+    customId: `ar_mod_toggle_${selected}`,
+    extra: [
+      uiField(null, "Seuil", threshold),
+      uiField(null, "Punition", uiCode(PUNISHMENT_LABELS[module.punishment])),
+      uiField(null, "Durée", module.duration > 0 ? uiCode(formatTime(module.duration)) : "*Définitif*"),
+      module.maxAge > 0 && uiField(null, "Âge max du compte", uiCode(formatTime(module.maxAge))),
+      module.role && uiField(null, "Rôle", uiRole(module.role)),
+    ],
+  })
 
   const punishOptions = PUNISHMENTS.map((p) => ({
     label: PUNISHMENT_LABELS[p],
@@ -158,6 +141,7 @@ export function buildModuleContainer(client: Client, guild: Guild, config: AntiR
     description: p === module.punishment ? "Punition actuelle" : undefined,
     default: p === module.punishment,
   }))
+  container.addTextDisplayComponents((t) => t.setContent(uiSection("cancel", "Punition")))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new StringSelectMenuBuilder()
@@ -166,10 +150,6 @@ export function buildModuleContainer(client: Client, guild: Guild, config: AntiR
         .addOptions(punishOptions)
     )
   )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-
-  container.addTextDisplayComponents((t) => t.setContent(`### ${appEmojiText("cog")} Réglages du seuil`))
-  container.addSeparatorComponents((s) => s.setDivider(true))
 
   if (module.interval > 0) {
     const durations = [
@@ -184,7 +164,10 @@ export function buildModuleContainer(client: Client, guild: Guild, config: AntiR
       { label: "1 minute", value: "1m" },
       { label: "5 minutes", value: "5m" },
     ]
-    container.addTextDisplayComponents((t) => t.setContent("**Ajuster le seuil** (limite / intervalle)"))
+    container.addSeparatorComponents((s) => s.setDivider(true))
+    container.addTextDisplayComponents((t) =>
+      t.setContent(uiLines(uiSection("cog", "Seuil de déclenchement"), uiHint("Limite d’actions sur un intervalle de temps")))
+    )
     container.addActionRowComponents((row) =>
       row.setComponents(
         new StringSelectMenuBuilder()
@@ -205,7 +188,7 @@ export function buildModuleContainer(client: Client, guild: Guild, config: AntiR
 
   if (module.duration > 0 || module.punishment === "timeout" || module.punishment === "lockdown") {
     container.addSeparatorComponents((s) => s.setDivider(true))
-    container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("loop")} **Durée de la punition**`))
+    container.addTextDisplayComponents((t) => t.setContent(uiSection("loop", "Durée de la punition")))
     const durationsOpts = ["5m", "10m", "30m", "1h", "6h", "24h"].map((value) => ({
       label: value,
       value,
@@ -231,7 +214,7 @@ function addModuleSpecific(container: ContainerBuilder, config: AntiRaidConfig, 
 
   if (selected === "mentions") {
     container.addSeparatorComponents((s) => s.setDivider(true))
-    container.addTextDisplayComponents((t) => t.setContent(`### ${appEmojiText("people")} Options de mention`))
+    container.addTextDisplayComponents((t) => t.setContent(uiSection("people", "Options de mention")))
     container.addActionRowComponents((row) =>
       row.setComponents(
         new StringSelectMenuBuilder()
@@ -248,33 +231,27 @@ function addModuleSpecific(container: ContainerBuilder, config: AntiRaidConfig, 
           .addOptions([1, 2, 3, 5, 8, 10].map((n) => ({ label: `${n} mentions`, value: String(n), default: module.maxRoleMentions === n })))
       )
     )
-    container.addSectionComponents((sectionBuilder) =>
-      sectionBuilder
-        .addTextDisplayComponents((t) => t.setContent(`**Autoriser @everyone / @here**\n> ${module.allowEveryone ? `Autorisé ${appEmojiText("power")}` : `Bloqué ${appEmojiText("power")}`}`))
-        .setButtonAccessory((btn) =>
-          btn
-            .setCustomId("ar_mentions_everyone")
-            .setEmoji(appEmojiComponent("power"))
-            .setStyle(module.allowEveryone ? ButtonStyle.Success : ButtonStyle.Danger)
-        )
+    addToggleRow(
+      container,
+      "Autoriser @everyone / @here",
+      module.allowEveryone,
+      "ar_mentions_everyone",
+      module.allowEveryone ? "Les mentions de masse sont autorisées" : "Les mentions de masse sont bloquées"
     )
   }
 
   if (selected === "links") {
     container.addSeparatorComponents((s) => s.setDivider(true))
-    container.addTextDisplayComponents((t) => t.setContent(`### ${appEmojiText("pin")} Options des liens`))
-    container.addSectionComponents((sectionBuilder) =>
-      sectionBuilder
-        .addTextDisplayComponents((t) => t.setContent(`**Bloquer les invitations Discord**\n> ${module.blockDiscordInvites ? `Activé ${appEmojiText("power")}` : `Désactivé ${appEmojiText("power")}`}`))
-        .setButtonAccessory((btn) =>
-          btn
-            .setCustomId("ar_links_invites")
-            .setEmoji(appEmojiComponent("power"))
-            .setStyle(module.blockDiscordInvites ? ButtonStyle.Success : ButtonStyle.Danger)
-        )
+    container.addTextDisplayComponents((t) => t.setContent(uiSection("pin", "Options des liens")))
+    addToggleRow(
+      container,
+      "Bloquer les invitations Discord",
+      module.blockDiscordInvites,
+      "ar_links_invites",
+      module.blockDiscordInvites ? "Les liens discord.gg sont supprimés" : "Les liens discord.gg sont autorisés"
     )
     if (module.allowedDomains.length > 0) {
-      container.addTextDisplayComponents((t) => t.setContent(`**Domaines autorisés (${module.allowedDomains.length})**`))
+      container.addTextDisplayComponents((t) => t.setContent(uiField(null, "Domaines autorisés", uiCode(module.allowedDomains.length))))
       container.addActionRowComponents((row) =>
         row.setComponents(
           new StringSelectMenuBuilder()
@@ -287,7 +264,7 @@ function addModuleSpecific(container: ContainerBuilder, config: AntiRaidConfig, 
       )
     }
     if (module.blockedDomains.length > 0) {
-      container.addTextDisplayComponents((t) => t.setContent(`**Domaines bloqués (${module.blockedDomains.length})**`))
+      container.addTextDisplayComponents((t) => t.setContent(uiField(null, "Domaines bloqués", uiCode(module.blockedDomains.length))))
       container.addActionRowComponents((row) =>
         row.setComponents(
           new StringSelectMenuBuilder()
@@ -300,13 +277,13 @@ function addModuleSpecific(container: ContainerBuilder, config: AntiRaidConfig, 
       )
     }
     container.addTextDisplayComponents((t) =>
-      t.setContent("> *Ajoutez des domaines avec : \`antilinks allow <domaine>\` ou \`antilinks block <domaine>\`.*")
+      t.setContent(uiHint("Ajoutez des domaines avec `antilinks allow <domaine>` ou `antilinks block <domaine>`"))
     )
   }
 
   if (selected === "nuke") {
     container.addSeparatorComponents((s) => s.setDivider(true))
-    container.addTextDisplayComponents((t) => t.setContent(`### ${appEmojiText("cancel")} Seuils destructifs`))
+    container.addTextDisplayComponents((t) => t.setContent(uiLines(uiSection("cancel", "Seuils destructifs"), uiHint("Salons, rôles puis webhooks — nombre d'actions avant sanction"))))
     const thresholdOptions = (current: number) =>
       [1, 2, 3, 4, 5, 6, 8, 10].map((n) => ({ label: `${n} action${n > 1 ? "s" : ""}`, value: String(n), default: current === n }))
     container.addActionRowComponents((row) =>
@@ -337,7 +314,7 @@ function addModuleSpecific(container: ContainerBuilder, config: AntiRaidConfig, 
 
   if (selected === "badword") {
     container.addSeparatorComponents((s) => s.setDivider(true))
-    container.addTextDisplayComponents((t) => t.setContent(`### ${appEmojiText("cancel")} Mots interdits (${module.bannedWords.length})`))
+    container.addTextDisplayComponents((t) => t.setContent(uiSection("cancel", `Mots interdits ${uiCode(module.bannedWords.length)}`)))
     if (module.bannedWords.length > 0) {
       container.addActionRowComponents((row) =>
         row.setComponents(
@@ -351,38 +328,49 @@ function addModuleSpecific(container: ContainerBuilder, config: AntiRaidConfig, 
       )
     }
     container.addTextDisplayComponents((t) =>
-      t.setContent("> *Ajoutez des mots avec : \`antibadword add <mot>\` ou \`antibadword remove <mot>\`.*")
+      t.setContent(uiHint("Ajoutez des mots avec `antibadword add <mot>` ou `antibadword remove <mot>`"))
     )
   }
 }
 
+function idList(ids: string[], format: (id: string) => string, max = 10): string {
+  if (ids.length === 0) return uiHint("Aucun")
+  const shown = ids.slice(0, max).map((id) => `> ${format(id)}`).join("\n")
+  return ids.length > max ? `${shown}\n${uiHint(`… et ${ids.length - max} autre${ids.length - max > 1 ? "s" : ""}`)}` : shown
+}
+
+function removeSelect(customId: string, placeholder: string, options: Array<{ label: string; value: string }>) {
+  return new StringSelectMenuBuilder()
+    .setCustomId(customId)
+    .setPlaceholder(placeholder)
+    .addOptions(options.slice(0, 25))
+    .setMinValues(1)
+    .setMaxValues(Math.min(options.length, 25))
+}
+
 export function buildWhitelistContainer(client: Client, guild: Guild, config: AntiRaidConfig): ContainerBuilder[] {
+  const total =
+    config.whitelistedUsers.length + config.whitelistedRoles.length + config.whitelistedBots.length + config.whitelistedChannels.length
+  const userName = (id: string) => guild.members.cache.get(id)?.user.username ?? client.users.cache.get(id)?.username ?? id
   const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(appEmojiHeading("people", "Liste blanche")))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
+  addHeader(container, "people", "Liste blanche", `Exemptés de l'anti-raid · ${total} entrée${total > 1 ? "s" : ""}`)
   container.addTextDisplayComponents((t) =>
     t.setContent(
-      `### ${appEmojiText("add")} Utilisateurs (${config.whitelistedUsers.length})\n` +
-        (config.whitelistedUsers.length > 0
-          ? config.whitelistedUsers.map((id) => `> <@${id}>`).join("\n") + "\n"
-          : "> *Aucun*\n") +
-        `### ${appEmojiText("people")} Rôles (${config.whitelistedRoles.length})\n` +
-        (config.whitelistedRoles.length > 0
-          ? config.whitelistedRoles.map((id) => `> <@&${id}>`).join("\n") + "\n"
-          : "> *Aucun*\n") +
-        `### ${appEmojiText("people")} Bots (${config.whitelistedBots.length})\n` +
-        (config.whitelistedBots.length > 0
-          ? config.whitelistedBots.map((id) => `> <@${id}>`).join("\n") + "\n"
-          : "> *Aucun*\n") +
-        `### ${appEmojiText("file")} Salons (${config.whitelistedChannels.length})\n` +
-        (config.whitelistedChannels.length > 0
-          ? config.whitelistedChannels.map((id) => `> <#${id}>`).join("\n")
-          : "> *Aucun*")
+      uiLines(
+        uiSection("add", `Utilisateurs ${uiCode(config.whitelistedUsers.length)}`),
+        idList(config.whitelistedUsers, (id) => `<@${id}>`),
+        uiSection("people", `Rôles ${uiCode(config.whitelistedRoles.length)}`),
+        idList(config.whitelistedRoles, (id) => `<@&${id}>`),
+        uiSection("people", `Bots ${uiCode(config.whitelistedBots.length)}`),
+        idList(config.whitelistedBots, (id) => `<@${id}>`),
+        uiSection("file", `Salons ${uiCode(config.whitelistedChannels.length)}`),
+        idList(config.whitelistedChannels, (id) => `<#${id}>`)
+      )
     )
   )
   container.addSeparatorComponents((s) => s.setDivider(true))
 
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("add")} **Ajouter**`))
+  container.addTextDisplayComponents((t) => t.setContent(uiSection("add", "Ajouter")))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new UserSelectMenuBuilder().setCustomId(CUSTOM_ID.wlUserAdd).setPlaceholder("Ajouter des utilisateurs...").setMaxValues(5)
@@ -404,104 +392,79 @@ export function buildWhitelistContainer(client: Client, guild: Guild, config: An
     )
   )
 
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("cancel")} **Retirer**`))
-
-  const rmUserOptions = config.whitelistedUsers.slice(0, 25).map((id) => ({ label: `Utilisateur ${id}`, value: id }))
-  if (rmUserOptions.length > 0) {
-    container.addActionRowComponents((row) =>
-      row.setComponents(
-        new StringSelectMenuBuilder()
-          .setCustomId(CUSTOM_ID.wlUserRm)
-          .setPlaceholder("Retirer des utilisateurs...")
-          .addOptions(rmUserOptions)
-          .setMinValues(1)
-          .setMaxValues(Math.min(rmUserOptions.length, 25))
-      )
-    )
-  }
-  const rmRoleOptions = config.whitelistedRoles.slice(0, 25).map((id) => ({ label: `Rôle ${id}`, value: id }))
-  if (rmRoleOptions.length > 0) {
-    container.addActionRowComponents((row) =>
-      row.setComponents(
-        new StringSelectMenuBuilder()
-          .setCustomId(CUSTOM_ID.wlRoleRm)
-          .setPlaceholder("Retirer des rôles...")
-          .addOptions(rmRoleOptions)
-          .setMinValues(1)
-          .setMaxValues(Math.min(rmRoleOptions.length, 25))
-      )
-    )
-  }
-  const rmBotOptions = config.whitelistedBots.slice(0, 25).map((id) => ({ label: `Bot ${id}`, value: id }))
-  if (rmBotOptions.length > 0) {
-    container.addActionRowComponents((row) =>
-      row.setComponents(
-        new StringSelectMenuBuilder()
-          .setCustomId(CUSTOM_ID.wlBotRm)
-          .setPlaceholder("Retirer des bots...")
-          .addOptions(rmBotOptions)
-          .setMinValues(1)
-          .setMaxValues(Math.min(rmBotOptions.length, 25))
-      )
-    )
-  }
-  const rmChannelOptions = config.whitelistedChannels.slice(0, 25).map((id) => ({ label: `Salon ${id}`, value: id }))
-  if (rmChannelOptions.length > 0) {
-    container.addActionRowComponents((row) =>
-      row.setComponents(
-        new StringSelectMenuBuilder()
-          .setCustomId(CUSTOM_ID.wlChannelRm)
-          .setPlaceholder("Retirer des salons...")
-          .addOptions(rmChannelOptions)
-          .setMinValues(1)
-          .setMaxValues(Math.min(rmChannelOptions.length, 25))
-      )
-    )
+  if (total > 0) container.addTextDisplayComponents((t) => t.setContent(uiSection("cancel", "Retirer")))
+  const removals: Array<[string, string, Array<{ label: string; value: string }>]> = [
+    [CUSTOM_ID.wlUserRm, "Retirer des utilisateurs...", config.whitelistedUsers.map((id) => ({ label: userName(id), value: id }))],
+    [CUSTOM_ID.wlRoleRm, "Retirer des rôles...", config.whitelistedRoles.map((id) => ({ label: guild.roles.cache.get(id)?.name ?? id, value: id }))],
+    [CUSTOM_ID.wlBotRm, "Retirer des bots...", config.whitelistedBots.map((id) => ({ label: userName(id), value: id }))],
+    [CUSTOM_ID.wlChannelRm, "Retirer des salons...", config.whitelistedChannels.map((id) => ({ label: guild.channels.cache.get(id)?.name ?? id, value: id }))],
+  ]
+  for (const [customId, placeholder, options] of removals) {
+    if (options.length > 0) container.addActionRowComponents((row) => row.setComponents(removeSelect(customId, placeholder, options)))
   }
 
   return [container]
 }
 
 export function buildHoneypotContainer(client: Client, guild: Guild, config: AntiRaidConfig): ContainerBuilder[] {
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(appEmojiHeading("pin", "Honeypot")))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
+  const container = new ContainerBuilder().setAccentColor(stateAccent(config.honeypot.enabled))
+  addToggleHeader(container, {
+    emoji: "pin",
+    title: "Honeypot",
+    subtitle: "Salons et rôles pièges : toute interaction déclenche une punition",
+    enabled: config.honeypot.enabled,
+    customId: CUSTOM_ID.hpToggle,
+    extra: [uiField(null, "Punition", uiCode(PUNISHMENT_LABELS[config.honeypot.punishment]))],
+  })
+
   container.addTextDisplayComponents((t) =>
     t.setContent(
-      `> *Système piège : toute interaction avec un salon ou un rôle piège déclenche une punition automatique.*\n\n` +
-        `> ***État:** ${config.honeypot.enabled ? `Activé ${appEmojiText("power")}` : `Désactivé ${appEmojiText("power")}`}*\n` +
-        `> ${appEmojiText("cancel")} ***Punition:** ${PUNISHMENT_LABELS[config.honeypot.punishment]}*\n` +
-        `> ${appEmojiText("file")} ***Salons pièges:** ${config.honeypot.channels.length > 0 ? config.honeypot.channels.map((id) => `<#${id}>`).join(", ") : "*Aucun*"}*\n` +
-        `> ${appEmojiText("people")} ***Rôles pièges:** ${config.honeypot.roles.length > 0 ? config.honeypot.roles.map((id) => `<@&${id}>`).join(", ") : "*Aucun*"}*`
-    )
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Activation**\n> ${config.honeypot.enabled ? `Activé ${appEmojiText("power")}` : `Désactivé ${appEmojiText("power")}`}`))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId(CUSTOM_ID.hpToggle)
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.honeypot.enabled ? ButtonStyle.Danger : ButtonStyle.Success)
+      uiLines(
+        uiSection("file", `Salons pièges ${uiCode(config.honeypot.channels.length)}`),
+        idList(config.honeypot.channels, (id) => `<#${id}>`, 6)
       )
+    )
   )
+  container.addActionRowComponents((row) =>
+    row.setComponents(
+      new ChannelSelectMenuBuilder().setCustomId(CUSTOM_ID.hpChannelAdd).setPlaceholder("Ajouter des salons pièges...").setMaxValues(5)
+    )
+  )
+  if (config.honeypot.channels.length > 0) {
+    container.addActionRowComponents((row) =>
+      row.setComponents(
+        removeSelect(
+          CUSTOM_ID.hpChannelRm,
+          "Retirer des salons pièges...",
+          config.honeypot.channels.map((id) => ({ label: guild.channels.cache.get(id)?.name ?? id, value: id }))
+        )
+      )
+    )
+  }
   container.addSeparatorComponents((s) => s.setDivider(true))
-
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("file")} **Ajouter un salon piège**`))
-  container.addActionRowComponents((row) =>
-    row.setComponents(
-      new ChannelSelectMenuBuilder().setCustomId(CUSTOM_ID.hpChannelAdd).setPlaceholder("Choisir des salons...").setMaxValues(5)
+  container.addTextDisplayComponents((t) =>
+    t.setContent(
+      uiLines(uiSection("people", `Rôles pièges ${uiCode(config.honeypot.roles.length)}`), idList(config.honeypot.roles, (id) => `<@&${id}>`, 6))
     )
   )
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("people")} **Ajouter un rôle piège**`))
   container.addActionRowComponents((row) =>
     row.setComponents(
-      new RoleSelectMenuBuilder().setCustomId(CUSTOM_ID.hpRoleAdd).setPlaceholder("Choisir des rôles...").setMaxValues(5)
+      new RoleSelectMenuBuilder().setCustomId(CUSTOM_ID.hpRoleAdd).setPlaceholder("Ajouter des rôles pièges...").setMaxValues(5)
     )
   )
-
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("cancel")} **Punition appliquée aux intrus**`))
+  if (config.honeypot.roles.length > 0) {
+    container.addActionRowComponents((row) =>
+      row.setComponents(
+        removeSelect(
+          CUSTOM_ID.hpRoleRm,
+          "Retirer des rôles pièges...",
+          config.honeypot.roles.map((id) => ({ label: guild.roles.cache.get(id)?.name ?? id, value: id }))
+        )
+      )
+    )
+  }
+  container.addSeparatorComponents((s) => s.setDivider(true))
+  container.addTextDisplayComponents((t) => t.setContent(uiSection("cancel", "Punition appliquée aux intrus")))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new StringSelectMenuBuilder()
@@ -516,36 +479,11 @@ export function buildHoneypotContainer(client: Client, guild: Guild, config: Ant
         )
     )
   )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  if (config.honeypot.channels.length > 0) {
-    container.addActionRowComponents((row) =>
-      row.setComponents(
-        new StringSelectMenuBuilder()
-          .setCustomId(CUSTOM_ID.hpChannelRm)
-          .setPlaceholder("Retirer des salons pièges...")
-          .addOptions(config.honeypot.channels.slice(0, 25).map((id) => ({ label: `Salon ${id}`, value: id })))
-          .setMinValues(1)
-          .setMaxValues(Math.min(config.honeypot.channels.length, 25))
-      )
-    )
-  }
-  if (config.honeypot.roles.length > 0) {
-    container.addActionRowComponents((row) =>
-      row.setComponents(
-        new StringSelectMenuBuilder()
-          .setCustomId(CUSTOM_ID.hpRoleRm)
-          .setPlaceholder("Retirer des rôles pièges...")
-          .addOptions(config.honeypot.roles.slice(0, 25).map((id) => ({ label: `Rôle ${id}`, value: id })))
-          .setMinValues(1)
-          .setMaxValues(Math.min(config.honeypot.roles.length, 25))
-      )
-    )
-  }
-
   return [container]
 }
 
 export function buildLogsContainer(client: Client, guild: Guild, config: AntiRaidConfig, page = 0, filter?: string): ContainerBuilder[] {
+  void config
   const events = client.antiraid.getEventLog(guild.id)
   const filtered = filter ? events.filter((e) => e.type === filter) : events
   const perPage = 8
@@ -554,18 +492,17 @@ export function buildLogsContainer(client: Client, guild: Guild, config: AntiRai
   const slice = filtered.slice(safePage * perPage, (safePage + 1) * perPage)
 
   const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(appEmojiHeading("file", "Journal des événements")))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
+  addHeader(
+    container,
+    "file",
+    "Journal des événements",
+    `${filtered.length} événement${filtered.length > 1 ? "s" : ""}${filter ? ` · filtre ${filter}` : ""}`
+  )
   container.addTextDisplayComponents((t) =>
     t.setContent(
       slice.length > 0
-        ? slice
-            .map(
-              (e) =>
-                `> \`<t:${Math.floor(e.ts / 1000)}:R>\` \`${e.type}\` — ${e.detail ?? "..."}`
-            )
-            .join("\n")
-        : "> *Aucun événement enregistré.*"
+        ? slice.map((e) => `> <t:${Math.floor(e.ts / 1000)}:R> ${uiCode(e.type)} ${e.detail ?? "…"}`).join("\n")
+        : uiHint("Aucun événement enregistré")
     )
   )
   container.addSeparatorComponents((s) => s.setDivider(true))
@@ -582,31 +519,27 @@ export function buildLogsContainer(client: Client, guild: Guild, config: AntiRai
       new StringSelectMenuBuilder().setCustomId(CUSTOM_ID.logsFilter).setPlaceholder("Filtrer par type...").addOptions(filterOptions)
     )
   )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`Page \`${safePage + 1}/${totalPages}\` (${filtered.length} événements)`))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId(logsNavId("prev", safePage, filter))
-          .setLabel("◀")
-          .setStyle(ButtonStyle.Secondary)
-          .setDisabled(safePage <= 0)
-      )
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("Page suivante"))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId(logsNavId("next", safePage, filter))
-          .setLabel("▶")
-          .setStyle(ButtonStyle.Secondary)
-          .setDisabled(safePage >= totalPages - 1)
-      )
+  container.addActionRowComponents((row) =>
+    row.setComponents(
+      new ButtonBuilder()
+        .setCustomId(logsNavId("prev", safePage, filter))
+        .setLabel("◀ Précédent")
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(safePage <= 0),
+      new ButtonBuilder()
+        .setCustomId("ar_logs_page_indicator")
+        .setLabel(`Page ${safePage + 1}/${totalPages}`)
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(true),
+      new ButtonBuilder()
+        .setCustomId(logsNavId("next", safePage, filter))
+        .setLabel("Suivant ▶")
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(safePage >= totalPages - 1)
+    )
   )
   container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("file")} **Salon de journalisation**`))
+  container.addTextDisplayComponents((t) => t.setContent(uiSection("file", "Salon de journalisation")))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new ChannelSelectMenuBuilder()
@@ -619,15 +552,18 @@ export function buildLogsContainer(client: Client, guild: Guild, config: AntiRai
 }
 
 export function buildModeContainer(client: Client, guild: Guild, config: AntiRaidConfig): ContainerBuilder[] {
+  void client
+  void guild
   const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(appEmojiHeading("cog", "Mode automatique")))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
+  addHeader(container, "cog", "Mode automatique", "Ajuste seuils, sensibilité et agressivité des actions")
   container.addTextDisplayComponents((t) =>
     t.setContent(
-      `> *Le mode ajuste automatiquement les seuils, la sensibilité et l'agressivité des actions.*\n> *Les réglages personnalisés (\`custom\`) ne sont pas écrasés.*\n\n> ***Mode actuel:** ${MODE_LABELS[config.mode]}*`
+      uiLines(
+        uiField(null, "Mode actuel", uiCode(MODE_LABELS[config.mode])),
+        uiHint("Les réglages personnalisés (custom) ne sont jamais écrasés")
+      )
     )
   )
-  container.addSeparatorComponents((s) => s.setDivider(true))
   const options = MODES.map((mode) => ({
     label: MODE_LABELS[mode],
     value: mode,
@@ -643,73 +579,85 @@ export function buildModeContainer(client: Client, guild: Guild, config: AntiRai
 }
 
 export function buildQuarantineContainer(client: Client, guild: Guild, config: AntiRaidConfig): ContainerBuilder[] {
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(appEmojiHeading("power", "Quarantaine")))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
+  const userName = (id: string) => guild.members.cache.get(id)?.user.username ?? client.users.cache.get(id)?.username ?? id
+  const container = new ContainerBuilder().setAccentColor(config.quarantine.users.length ? UI_ACCENT.warning : stateAccent(config.quarantine.enabled))
+  addHeader(container, "power", "Quarantaine", "Les membres en quarantaine perdent leurs rôles et permissions")
   container.addTextDisplayComponents((t) =>
     t.setContent(
-      `> *Les utilisateurs placés en quarantaine perdent leurs rôles et permissions.*\n\n` +
-        `> ***État:** ${config.quarantine.enabled ? `Activée ${appEmojiText("power")}` : `Désactivée ${appEmojiText("power")}`}*\n` +
-        `> ${appEmojiText("people")} ***Rôle:** ${config.quarantine.role ? `<@&${config.quarantine.role}>` : "*Auto-créé à la première utilisation*"}*\n` +
-        `> ${appEmojiText("people")} ***Utilisateurs:** ${config.quarantine.users.length}*`
+      uiLines(
+        uiField(null, "État", uiStatus(config.quarantine.enabled)),
+        uiField(null, "Rôle", config.quarantine.role ? uiRole(config.quarantine.role) : "*Auto-créé à la première utilisation*"),
+        "",
+        uiSection("people", `En quarantaine ${uiCode(config.quarantine.users.length)}`),
+        idList(config.quarantine.users, (id) => `<@${id}>`, 8)
+      )
     )
   )
   container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("add")} **Ajouter un utilisateur en quarantaine**`))
   container.addActionRowComponents((row) =>
     row.setComponents(
-      new UserSelectMenuBuilder().setCustomId(CUSTOM_ID.qAdd).setPlaceholder("Choisir des utilisateurs...").setMaxValues(5)
+      new UserSelectMenuBuilder().setCustomId(CUSTOM_ID.qAdd).setPlaceholder("Mettre des membres en quarantaine...").setMaxValues(5)
     )
   )
-  const rmOptions = config.quarantine.users.slice(0, 25).map((id) => ({ label: `Utilisateur ${id}`, value: id }))
-  if (rmOptions.length > 0) {
-    container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("cancel")} **Retirer de la quarantaine**`))
+  if (config.quarantine.users.length > 0) {
     container.addActionRowComponents((row) =>
       row.setComponents(
-        new StringSelectMenuBuilder()
-          .setCustomId(CUSTOM_ID.qRm)
-          .setPlaceholder("Retirer des utilisateurs...")
-          .addOptions(rmOptions)
-          .setMinValues(1)
-          .setMaxValues(Math.min(rmOptions.length, 25))
+        removeSelect(CUSTOM_ID.qRm, "Retirer de la quarantaine...", config.quarantine.users.map((id) => ({ label: userName(id), value: id })))
       )
     )
   }
   container.addSectionComponents((sectionBuilder) =>
     sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Vider la quarantaine**"))
-      .setButtonAccessory((btn) => btn.setCustomId(CUSTOM_ID.qClear).setEmoji(appEmojiComponent("cancel")).setStyle(ButtonStyle.Danger))
+      .addTextDisplayComponents((t) => t.setContent(uiHint("Libérer tous les membres en quarantaine")))
+      .setButtonAccessory((btn) =>
+        btn
+          .setCustomId(CUSTOM_ID.qClear)
+          .setLabel("Vider")
+          .setEmoji(appEmojiComponent("cancel"))
+          .setStyle(ButtonStyle.Danger)
+          .setDisabled(config.quarantine.users.length === 0)
+      )
   )
   return [container]
 }
 
 export function buildLockdownContainer(client: Client, guild: Guild, config: AntiRaidConfig): ContainerBuilder[] {
+  void client
+  void guild
   const raidActive = config.raidMode && Date.now() < config.raidEndsAt
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(appEmojiHeading("pin", "Lockdown")))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
+  const container = new ContainerBuilder().setAccentColor(raidActive ? UI_ACCENT.danger : CONTAINER_ACCENT)
+  container.addSectionComponents((section) =>
+    section
+      .addTextDisplayComponents((t) =>
+        t.setContent(
+          uiLines(
+            uiHeader("pin", "Lockdown", "Verrouillage d'urgence du serveur pendant un raid"),
+            "",
+            uiField(null, "État", raidActive ? `${appEmojiText("pin")} **Actif** jusqu'à <t:${Math.floor(config.raidEndsAt / 1000)}:T>` : "*Inactif*")
+          )
+        )
+      )
+      .setButtonAccessory((btn) =>
+        btn
+          .setCustomId(raidActive ? CUSTOM_ID.lockdownOff : CUSTOM_ID.lockdownOn)
+          .setLabel(raidActive ? "Lever" : "Verrouiller")
+          .setEmoji(appEmojiComponent(raidActive ? "check" : "pin"))
+          .setStyle(raidActive ? ButtonStyle.Success : ButtonStyle.Danger)
+      )
+  )
+  container.addSeparatorComponents((s) => s.setDivider(true))
   container.addTextDisplayComponents((t) =>
     t.setContent(
-      `### État\n> ***Lockdown:** ${raidActive ? `Actif ${appEmojiText("pin")}` : "Inactif"}*\n` +
-        (raidActive ? `> ***Jusqu'à:** <t:${Math.floor(config.raidEndsAt / 1000)}:T>*\n` : "") +
-        `> ${appEmojiText("loop")} ***Slowmode global:** ${config.lockdown.slowmode > 0 ? formatTime(config.lockdown.slowmode) : "Désactivé"}*\n` +
-        `> ${appEmojiText("file")} ***Blocage des messages:** ${config.lockdown.blockMessages ? `Activé ${appEmojiText("power")}` : `Désactivé ${appEmojiText("power")}`}*\n` +
-        `> ${appEmojiText("add")} ***Blocage des arrivées:** ${config.lockdown.blockJoins ? `Activé ${appEmojiText("power")}` : `Désactivé ${appEmojiText("power")}`}*`
+      uiLines(
+        uiSection("cog", "Effets du verrouillage"),
+        uiField(null, "Slowmode global", config.lockdown.slowmode > 0 ? uiCode(formatTime(config.lockdown.slowmode)) : "*Aucun*"),
+        uiField(null, "Blocage des messages", uiYesNo(config.lockdown.blockMessages)),
+        uiField(null, "Blocage des arrivées", uiYesNo(config.lockdown.blockJoins))
+      )
     )
   )
   container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Activer le verrouillage**"))
-      .setButtonAccessory((btn) => btn.setCustomId(CUSTOM_ID.lockdownOn).setEmoji(appEmojiComponent("power")).setStyle(ButtonStyle.Success))
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Désactiver le verrouillage**"))
-      .setButtonAccessory((btn) => btn.setCustomId(CUSTOM_ID.lockdownOff).setEmoji(appEmojiComponent("power")).setStyle(ButtonStyle.Danger))
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("loop")} **Durée du verrouillage**`))
+  container.addTextDisplayComponents((t) => t.setContent(uiSection("loop", "Durée du verrouillage")))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new StringSelectMenuBuilder()

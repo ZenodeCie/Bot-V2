@@ -23,7 +23,8 @@ import {
   type ThreadChannel,
 } from "discord.js"
 import { colors } from "../../config.js"
-import { appEmojiComponent, appEmojiHeading, appEmojiText } from "../appEmojis.js"
+import { appEmojiComponent, appEmojiText } from "../appEmojis.js"
+import { uiCode, uiField, uiHeader, uiLines, uiNormalize, uiQuote, uiSection } from "../ui.js"
 import { buildLogEmbed, emitLog } from "../logs/engine.js"
 import {
   MAX_CATEGORIES,
@@ -249,9 +250,7 @@ export async function sendTicketsLog(
       const channel = await resolveSendableChannel(client, config.logsChannelId)
       if (channel) {
         const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-        container.addTextDisplayComponents((t) => t.setContent(`# ${appEmojiText("file")} 〃 Journal des tickets`))
-        container.addSeparatorComponents((s) => s.setSpacing(1))
-        container.addTextDisplayComponents((t) => t.setContent(body))
+        container.addTextDisplayComponents((t) => t.setContent(`${uiHeader("file", "Journal des tickets", `<t:${Math.floor(Date.now() / 1000)}:f>`)}\n${uiNormalize(body)}`))
         await channel.send({
           components: [container],
           flags: COMPONENTS_V2_FLAGS,
@@ -1041,8 +1040,11 @@ function renderStars(rating: number, max: number): string {
 
 function buildReviewPromptEmbed(guild: Guild): EmbedBuilder {
   const embed = new EmbedBuilder().setDescription(
-    `${appEmojiHeading("check", "Votre avis compte")}\n\n` +
-      `> *Merci d'avoir utilisé notre support. Souhaitez-vous laisser un avis sur la prise en charge de votre ticket ?*`
+    uiLines(
+      uiHeader("check", "Votre avis compte", "Quelques secondes suffisent"),
+      "",
+      uiQuote("Merci d'avoir utilisé notre support. Souhaitez-vous laisser un avis sur la prise en charge de votre ticket ?")
+    )
   )
   if (colors.prime) embed.setColor(colors.prime)
   const icon = guild.iconURL({ size: 256 })
@@ -1062,8 +1064,11 @@ function buildRatingPayload(guild: Guild, config: TicketsConfig): {
   components: Array<ActionRowBuilder<StringSelectMenuBuilder> | ActionRowBuilder<ButtonBuilder>>
 } {
   const embed = new EmbedBuilder().setDescription(
-    `${appEmojiHeading("check", "Votre avis")}\n\n` +
-      `> *Sélectionnez une note de 1 à ${config.reviewScale} pour évaluer la prise en charge de votre ticket.*`
+    uiLines(
+      uiHeader("check", "Votre avis", `Note de 1 à ${config.reviewScale}`),
+      "",
+      uiQuote("Sélectionnez une note pour évaluer la prise en charge de votre ticket.")
+    )
   )
   if (colors.prime) embed.setColor(colors.prime)
   const icon = guild.iconURL({ size: 256 })
@@ -1355,13 +1360,15 @@ async function publishReview(
   }
 
   const embed = new EmbedBuilder().setDescription(
-    `${appEmojiHeading("check", "Nouvel avis")}\n\n` +
-      `> ${renderStars(rating, config.reviewScale)}\n` +
-      `> ***Note :** ${rating}/${config.reviewScale}*\n` +
-      `> ***Ticket :** \`${padTicketNumber(record.number)}\`*\n` +
-      `> ***Avis de :** <@${record.userId}>*` +
-      (staffId ? `\n> ***Staff :** <@${staffId}>*` : "") +
-      (comment ? `\n> ***Commentaire :**\n> ${comment.replace(/\n/g, "\n> ")}*` : "")
+    uiLines(
+      uiHeader("check", "Nouvel avis", `Ticket ${padTicketNumber(record.number)}`),
+      "",
+      `## ${renderStars(rating, config.reviewScale)}`,
+      uiField(null, "Note", uiCode(`${rating}/${config.reviewScale}`)),
+      uiField(null, "Avis de", `<@${record.userId}>`),
+      staffId ? uiField(null, "Staff", `<@${staffId}>`) : null,
+      comment ? `\n${uiSection("file", "Commentaire")}\n${uiQuote(comment)}` : null
+    )
   )
   if (colors.prime) embed.setColor(colors.prime)
   const staffMember = staffId ? await fetchMember(guild, staffId) : null

@@ -11,7 +11,8 @@ import {
 } from "../../utils/moderation/helpers.js"
 import { createCase, logModCase, notifyUser, recordDenied, recordFailed, updateCaseDm, type DmResult } from "../../utils/moderation/cases.js"
 import { ACTION_LABELS } from "../../utils/moderation/schema.js"
-import { appEmojiHeading, appEmojiText } from "../../utils/appEmojis.js"
+import { appEmojiText } from "../../utils/appEmojis.js"
+import { uiCode, uiField, uiHeader, uiHint, uiLines } from "../../utils/ui.js"
 
 export default {
   name: "ban",
@@ -86,13 +87,15 @@ export default {
         embeds: [
           {
             title: " ",
-            description:
-              `${appEmojiHeading("cancel", "Utilisateur banni")}\n` +
-              `> ***Utilisateur :** ${target.username} (\`${target.id}\`)*\n` +
-              `> ***Raison :** ${reason}*\n` +
-              `> ***Suppression des messages :** ${deleteDays > 0 ? `les ${deleteDays} dernier(s) jour(s)` : "Aucune"}*\n` +
-              `> ***Case :** ${c.caseIdFormatted}*` +
-              (dm.status === "failed" ? `\n> *${appEmojiText("cancel")} DM impossible à envoyer : ${dm.error}*` : ""),
+            description: uiLines(
+              uiHeader("cancel", "Utilisateur banni"),
+              "",
+              uiField(null, "Utilisateur", `${target.username} (\`${target.id}\`)`),
+              uiField(null, "Raison", reason),
+              uiField(null, "Suppression des messages", `${deleteDays > 0 ? `les ${deleteDays} dernier(s) jour(s)` : "Aucune"}`),
+              uiField(null, "Case", uiCode(c.caseIdFormatted)),
+              dm.status === "failed" && uiHint(`${appEmojiText("cancel")} DM impossible à envoyer : ${dm.error}`)
+            ),
             color: 0x2ecc71,
           },
         ],
