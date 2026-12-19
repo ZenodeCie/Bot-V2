@@ -1,6 +1,5 @@
 import {
   ActionRowBuilder,
-  ButtonStyle,
   ChannelSelectMenuBuilder,
   ChannelType,
   ContainerBuilder,
@@ -17,7 +16,7 @@ import {
   type MessageComponentInteraction,
 } from "discord.js"
 import { colors } from "../../config.js"
-import { appEmojiComponent, appEmojiHeading, appEmojiOrFallback, appEmojiText, type AppEmojiName } from "../appEmojis.js"
+import { appEmojiHeading, appEmojiOrFallback, type AppEmojiName } from "../appEmojis.js"
 import formatTime from "../formatTime.js"
 import parseTime from "../parseTime.js"
 import {
@@ -32,9 +31,22 @@ import {
   upsertReward,
   type InvitationsConfig,
 } from "./schema.js"
+import {
+  addClearRow,
+  addEditRow,
+  addToggleHeader,
+  addToggleRow,
+  stateAccent,
+  uiChannel,
+  uiCode,
+  uiField,
+  uiHint,
+  uiLines,
+  uiSection,
+  uiStatus,
+} from "../ui.js"
 
 export const COMPONENTS_V2_FLAGS = MessageFlags.IsComponentsV2
-const CONTAINER_ACCENT = 0x36373e
 
 function compactDuration(ms: number): string {
   if (ms <= 0) return "off"
@@ -45,20 +57,8 @@ function compactDuration(ms: number): string {
   return `${ms}ms`
 }
 
-function onOff(enabled: boolean): string {
-  return enabled ? `${appEmojiText("power")} Activé` : `${appEmojiText("power")} Désactivé`
-}
-
-function yesNo(value: boolean): string {
-  return value ? `${appEmojiText("check")} Oui` : `${appEmojiText("cancel")} Non`
-}
-
-function channelMention(channelId: string | null): string {
-  return channelId ? `<#${channelId}>` : "*Aucun*"
-}
-
 function fakeAgeLabel(ms: number): string {
-  return ms <= 0 ? `${appEmojiText("power")} Désactivé` : `\`${formatTime(ms)}\``
+  return ms <= 0 ? uiStatus(false) : uiCode(formatTime(ms))
 }
 
 function truncate(value: string, max: number): string {
@@ -69,7 +69,7 @@ function truncate(value: string, max: number): string {
 
 function rewardLine(guild: Guild, invites: number, roleId: string): string {
   const role = guild.roles.cache.get(roleId)
-  return role ? `> \`${invites}\` invites — ${role}` : `> \`${invites}\` invites — \`${roleId}\``
+  return `> ${uiCode(`${invites} invites`)} → ${role ? `${role}` : uiCode(roleId)}`
 }
 
 export function buildInvitationsEmbed(
@@ -100,33 +100,17 @@ async function requireManageGuild(interaction: Interaction): Promise<boolean> {
 }
 
 export function buildInvitationsContainer(_client: Client, guild: Guild, config: InvitationsConfig): ContainerBuilder[] {
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(`# ${appEmojiText("people")} 〃 Invitations`))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
+  const container = new ContainerBuilder().setAccentColor(stateAccent(config.enabled))
+  addToggleHeader(container, {
+    emoji: "people",
+    title: "Invitations",
+    subtitle: "Qui invite qui, via quel lien — et récompenses pour les meilleurs inviteurs",
+    enabled: config.enabled,
+    customId: "in_toggle",
+  })
   container.addTextDisplayComponents((t) =>
-    t.setContent(
-      `> *Suivez qui invite qui, via quel lien, et récompensez les meilleurs inviteurs.*\n\n` +
-        `> ***État :** ${onOff(config.enabled)}*\n` +
-        `> ${appEmojiText("file")} ***Salon de logs :** ${channelMention(config.logChannelId)}*\n` +
-        `> ${appEmojiText("cog")} ***Comptes fake :** ${fakeAgeLabel(config.fakeAge)}*\n` +
-        `> ${appEmojiText("people")} ***Ignorer les bots :** ${yesNo(config.ignoreBots)}*\n` +
-        `> ${appEmojiText("loop")} ***Compter les rejoins :** ${yesNo(config.countRejoins)}*\n` +
-        `> ${appEmojiText("people")} ***Cumul des rôles :** ${yesNo(config.stackRoles)}*`
-    )
+    t.setContent(uiLines(uiSection("file", "Salon de logs"), uiField(null, "Actuel", uiChannel(config.logChannelId))))
   )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Activation**\n> ${onOff(config.enabled)}`))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("in_toggle")
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.enabled ? ButtonStyle.Danger : ButtonStyle.Success)
-      )
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("file")} **Salon de logs**`))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new ChannelSelectMenuBuilder()
@@ -136,78 +120,36 @@ export function buildInvitationsContainer(_client: Client, guild: Guild, config:
         .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
     )
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Retirer le salon**"))
-      .setButtonAccessory((btn) =>
-        btn.setCustomId("in_channel_clear").setEmoji(appEmojiComponent("cancel")).setStyle(ButtonStyle.Danger).setDisabled(!config.logChannelId)
-      )
-  )
+  addClearRow(container, "Retirer le salon configuré", "in_channel_clear", !config.logChannelId)
   container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Âge des comptes fake**\n> ${fakeAgeLabel(config.fakeAge)}`))
-      .setButtonAccessory((btn) => btn.setCustomId("in_fake").setEmoji(appEmojiComponent("cog")).setStyle(ButtonStyle.Secondary))
+  container.addTextDisplayComponents((t) => t.setContent(uiSection("cog", "Comptage")))
+  addEditRow(
+    container,
+    uiLines(uiField(null, "Âge minimum (anti-fake)", fakeAgeLabel(config.fakeAge)), uiHint("Les comptes plus récents sont comptés comme fake")),
+    "in_fake"
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) =>
-        t.setContent(
-          `**Ignorer les bots**\n> ${
-            config.ignoreBots ? `Les bots ne sont pas comptés ${appEmojiText("check")}` : `Les bots sont comptés ${appEmojiText("cancel")}`
-          }`
-        )
-      )
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("in_bots")
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.ignoreBots ? ButtonStyle.Success : ButtonStyle.Danger)
-      )
+  addToggleRow(container, "Ignorer les bots", config.ignoreBots, "in_bots", config.ignoreBots ? "Les bots ne sont pas comptés" : "Les bots sont comptés")
+  addToggleRow(
+    container,
+    "Compter les rejoins",
+    config.countRejoins,
+    "in_rejoins",
+    config.countRejoins ? "Un membre qui revient donne une nouvelle invite" : "Un membre qui revient n'est pas recompté"
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) =>
-        t.setContent(
-          `**Compter les rejoins**\n> ${
-            config.countRejoins
-              ? `Un membre qui revient donne une nouvelle invite ${appEmojiText("check")}`
-              : `Un membre qui revient n'est pas recompté ${appEmojiText("cancel")}`
-          }`
-        )
-      )
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("in_rejoins")
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.countRejoins ? ButtonStyle.Success : ButtonStyle.Danger)
-      )
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) =>
-        t.setContent(
-          `**Cumul des rôles**\n> ${
-            config.stackRoles
-              ? `Tous les rôles atteints sont conservés ${appEmojiText("check")}`
-              : `Seul le rôle le plus élevé est conservé ${appEmojiText("cancel")}`
-          }`
-        )
-      )
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("in_stack")
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.stackRoles ? ButtonStyle.Success : ButtonStyle.Danger)
-      )
+  addToggleRow(
+    container,
+    "Cumul des rôles",
+    config.stackRoles,
+    "in_stack",
+    config.stackRoles ? "Tous les rôles atteints sont conservés" : "Seul le rôle le plus élevé est conservé"
   )
   container.addSeparatorComponents((s) => s.setDivider(true))
   const rewardLines =
     config.rewards.length > 0
       ? config.rewards.slice(0, 8).map((item) => rewardLine(guild, item.invites, item.roleId)).join("\n")
-      : "> *Aucun rôle de récompense.*"
+      : uiHint("Aucun rôle de récompense — ajoutez-en un ci-dessous")
   container.addTextDisplayComponents((t) =>
-    t.setContent(`${appEmojiText("people")} **Rôles de récompense (${config.rewards.length})**\n${rewardLines}`)
+    t.setContent(uiLines(uiSection("people", `Récompenses ${uiCode(config.rewards.length)}`), rewardLines))
   )
   container.addActionRowComponents((row) =>
     row.setComponents(
