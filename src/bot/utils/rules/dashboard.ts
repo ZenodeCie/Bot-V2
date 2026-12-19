@@ -1,6 +1,5 @@
 import {
   ActionRowBuilder,
-  ButtonStyle,
   ChannelSelectMenuBuilder,
   ChannelType,
   ContainerBuilder,
@@ -16,11 +15,12 @@ import {
   type MessageComponentInteraction,
 } from "discord.js"
 import { colors } from "../../config.js"
-import { appEmojiComponent, appEmojiHeading, type AppEmojiName } from "../appEmojis.js"
+import { appEmojiHeading, type AppEmojiName } from "../appEmojis.js"
 import { handleAcceptInteraction, publishRules, republishIfPublished } from "./engine.js"
 import { clampDescription, clampTitle, getConfig, updateConfig, type RulesConfig } from "./schema.js"
 import {
   addClearRow,
+  addPublishRow,
   addEditRow,
   addToggleHeader,
   addToggleRow,
@@ -101,20 +101,7 @@ export function buildRulesContainer(_client: Client, _guild: Guild, config: Rule
   container.addSeparatorComponents((s) => s.setDivider(true))
   container.addTextDisplayComponents((t) => t.setContent(uiSection("cog", "Contenu & publication")))
   addEditRow(container, uiLines(uiField(null, "Titre", previewText(config.title || "Règlement")), uiHint(previewText(config.description, 90))), "rl_text")
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) =>
-        t.setContent(uiLines(uiField(null, "Publication", config.channelId ? uiChannel(config.channelId) : "*Choisissez d'abord un salon*"), uiHint("Envoie ou met à jour le message dans le salon")))
-      )
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("rl_publish")
-          .setLabel("Publier")
-          .setEmoji(appEmojiComponent("check"))
-          .setStyle(ButtonStyle.Success)
-          .setDisabled(!config.channelId)
-      )
-  )
+  addPublishRow(container, config.channelId, "rl_publish")
   addToggleRow(
     container,
     "Ignorer les bots",
