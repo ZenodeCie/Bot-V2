@@ -7,8 +7,7 @@ import {
 } from "../../utils/moderation/helpers.js"
 import { createCase, logModCase } from "../../utils/moderation/cases.js"
 import { Warning } from "../../utils/moderation/schema.js"
-import { appEmojiHeading } from "../../utils/appEmojis.js"
-import { uiCode, uiField, uiHeader, uiLines, uiQuote } from "../../utils/ui.js"
+import { uiCode, uiField, uiHeader, uiLines, uiNormalize, uiQuote } from "../../utils/ui.js"
 
 export default {
   name: "clearwarnings",
@@ -85,7 +84,7 @@ export default {
         embeds: [
           {
             title: " ",
-            description: `${appEmojiHeading("cancel", "Annulé")}\n> *La suppression des avertissements a été annulée. Aucune modification.*`,
+            description: uiNormalize(`${uiHeader("cancel", "Annulé")}\n> *La suppression des avertissements a été annulée. Aucune modification.*`),
             color: 0x95a5a6,
           },
         ],
@@ -163,7 +162,7 @@ export default {
         embeds: [
           {
             title: " ",
-            description: `${appEmojiHeading("cancel", "Erreur")}\n> *Une erreur est survenue : \`${error}\`*`,
+            description: uiNormalize(`${uiHeader("cancel", "Erreur")}\n> *Une erreur est survenue : \`${error}\`*`),
             color: 0xe82c20,
           },
         ],
