@@ -14,6 +14,7 @@ import {
   appEmojiText,
   type AppEmojiName,
 } from "../../utils/appEmojis.js"
+import { uiCode, uiField, uiHeader, uiHint, uiLines, uiSection } from "../../utils/ui.js"
 
 const HOME_VALUE = "__home__"
 const SELECT_ID = "help-category"
@@ -93,16 +94,24 @@ function formatUsage(client: Client, command: Command): string {
 function buildHomeEmbed(client: Client, author: User): EmbedBuilder {
   const commands = [...client.commands.values()]
   const categories = uniqueCategories(commands)
-  const categoryList = categories.map((category) => `\`${categoryLabel(category)}\``).join(" · ")
+  const categoryList = categories
+    .map((category) => {
+      const count = commands.filter((c) => c.category === category).length
+      return `> ${appEmojiText(categoryEmoji(category))} **${categoryLabel(category)}** · ${uiCode(count)}`
+    })
+    .join("\n")
 
   return new EmbedBuilder()
     .setTitle(" ")
     .setDescription(
-      `# ${appEmojiText("pin")} 〃 Help\n` +
-        `> *${commands.length} commandes disponibles sur ${categories.length} catégories.*\n` +
-        `> *Sélectionnez une catégorie dans le menu ci-dessous,*\n` +
-        `> *ou tapez \`${client.prefix}help <commande>\` pour voir le détail d'une commande.*\n\n` +
-        `> **Catégories :** ${categoryList}`
+      uiLines(
+        uiHeader("pin", "Aide", `${commands.length} commandes réparties en ${categories.length} catégories`),
+        "",
+        uiSection("file", "Catégories"),
+        categoryList,
+        "",
+        uiHint(`Choisissez une catégorie dans le menu, ou tapez ${client.prefix}help <commande> pour le détail`)
+      )
     )
     .setFooter({ text: author.tag, iconURL: author.displayAvatarURL() })
     .setColor(colors.prime ?? "#5865f2")
@@ -112,35 +121,34 @@ function buildCategoryEmbed(client: Client, category: string): EmbedBuilder {
   const commands = [...client.commands.values()].filter((c) => c.category === category)
 
   const list = commands
-    .map((c) => {
-      const aliases = c.aliases.length ? `\n> *Aliases: \`${c.aliases.join("`, `")}\`*` : ""
-      return `- \`${client.prefix}${c.name}\`\n${c.description}`
-    })
+    .map((c) => uiLines(`> ${uiCode(`${client.prefix}${c.name}`)} — ${c.description}`, c.aliases.length > 0 && uiHint(`Alias : ${c.aliases.join(", ")}`)))
     .join("\n")
 
   return new EmbedBuilder()
     .setTitle(" ")
-    .setDescription(`# ${appEmojiText(categoryEmoji(category))} 〃 ${categoryLabel(category)}\n\n${list}`)
+    .setDescription(
+      uiLines(
+        uiHeader(categoryEmoji(category), categoryLabel(category), `${commands.length} commande${commands.length > 1 ? "s" : ""}`),
+        "",
+        list
+      )
+    )
     .setColor(colors.prime ?? "#5865f2")
 }
 
 function buildCommandEmbed(client: Client, command: Command): EmbedBuilder {
-  const fields = [
-    `> ***Description:** ${command.description}*`,
-    `> ***Catégorie:** \`${categoryLabel(command.category)}\`*`,
-  ]
-
-  if (command.aliases.length) {
-    fields.push(`> ***Aliases:** \`${command.aliases.join("`, `")}\`*`)
-  }
-  if (command.permissions.length) {
-    fields.push(`> ***Permissions:** \`${command.permissions.map(formatPermission).join("`, `")}\`*`)
-  }
-  fields.push(`> ***Usage:** ${formatUsage(client, command)}*`)
-
   return new EmbedBuilder()
     .setTitle(" ")
-    .setDescription(`# ${appEmojiText("pin")} 〃 ${command.name}\n\n${fields.join("\n")}`)
+    .setDescription(
+      uiLines(
+        uiHeader("pin", command.name, command.description),
+        "",
+        uiField(null, "Catégorie", uiCode(categoryLabel(command.category))),
+        uiField(null, "Usage", formatUsage(client, command)),
+        command.aliases.length > 0 && uiField(null, "Alias", command.aliases.map((alias) => uiCode(alias)).join(" ")),
+        command.permissions.length > 0 && uiField(null, "Permissions", command.permissions.map((p) => uiCode(formatPermission(p))).join(" "))
+      )
+    )
     .setColor(colors.prime ?? "#5865f2")
 }
 
