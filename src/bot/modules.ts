@@ -14,7 +14,7 @@ export const MODULE_LOAD_MAP: Record<string, ModuleLoadSpec> = {
     eventGlobs: ["events/ready.js", "events/messageCreate.js", "events/interactionCreate.js", "events/guildCreate.js"],
   },
   Utilities: {
-    commandGlobs: ["commands/utils/userinfo.js", "commands/utils/emoji.js", "commands/utils/serverinfo.js", "commands/utils/avatar.js", "commands/utils/banner.js", "commands/utils/roleinfo.js", "commands/utils/membercount.js", "commands/utils/snowflake.js", "commands/utils/timestamp.js", "commands/utils/inrole.js", "commands/utils/color.js", "commands/utils/channelinfo.js"],
+    commandGlobs: ["commands/utils/userinfo.js", "commands/utils/emoji.js", "commands/utils/serverinfo.js", "commands/utils/avatar.js", "commands/utils/banner.js", "commands/utils/roleinfo.js", "commands/utils/membercount.js", "commands/utils/snowflake.js", "commands/utils/timestamp.js", "commands/utils/inrole.js", "commands/utils/color.js", "commands/utils/channelinfo.js", "commands/utils/permissions.js"],
     eventGlobs: [],
   },
   Moderation: {
