@@ -4,6 +4,7 @@ import buildErrorEmbed from "../utils/errorEmbed.js"
 import { Guild } from "../utils/initData.js"
 import { getBlockingEntry } from "../utils/blacklist/engine.js"
 import { formatMissingPermissions, isOnCooldown, suggestCommand } from "../utils/commandUx.js"
+import { hasCommandAccess, logRestrictedUse } from "../utils/devGuard.js"
 import { uiCode, uiEmbed, uiField, uiHint, uiLines } from "../utils/ui.js"
 
 export default {
@@ -62,6 +63,12 @@ export default {
           .catch(() => undefined)
       }
       return
+    }
+
+    if (command.access) {
+      const allowed = hasCommandAccess(command, message.author.id)
+      logRestrictedUse(command, message.author, message.guild, allowed)
+      if (!allowed) return
     }
 
     if (isOnCooldown(message.author.id)) return

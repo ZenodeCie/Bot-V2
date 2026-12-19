@@ -5,6 +5,7 @@ import { guardConfigHubInteraction } from "../utils/configHub/access.js"
 import { USER_CONTEXT_COMMANDS, argsFromSlash, asCommandMessage, resolveSlashCommand } from "../utils/slash.js"
 import { getBlockingEntry } from "../utils/blacklist/engine.js"
 import { formatMissingPermissions } from "../utils/commandUx.js"
+import { hasCommandAccess, logRestrictedUse } from "../utils/devGuard.js"
 
 export default {
   name: "interactionCreate",
@@ -12,6 +13,17 @@ export default {
     if (interaction.isChatInputCommand()) {
       const command = resolveSlashCommand(client, interaction)
       if (!command) return
+
+      if (command.access) {
+        const allowed = hasCommandAccess(command, interaction.user.id)
+        logRestrictedUse(command, interaction.user, interaction.guild, allowed)
+        if (!allowed) {
+          return interaction.reply({
+            embeds: [buildErrorEmbed("403 Forbidden", "> *Cette commande est réservée à l'équipe du bot.*")],
+            flags: MessageFlags.Ephemeral,
+          })
+        }
+      }
 
       if (interaction.guildId) {
         const blacklistEntry = await getBlockingEntry(interaction.guildId, interaction.user.id).catch(() => null)
