@@ -1,18 +1,14 @@
 import {
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
   ComponentType,
   ContainerBuilder,
   StringSelectMenuBuilder,
-  type ActionRowBuilder as ActionRowBuilderType,
   type Client,
   type Guild,
   type Interaction,
   type MessageComponentInteraction,
   type MessageReplyOptions,
 } from "discord.js"
-import { appEmojiComponent, appEmojiHeading, appEmojiOrFallback, appEmojiText, type AppEmojiName } from "../appEmojis.js"
+import { appEmojiComponent, appEmojiOrFallback, type AppEmojiName } from "../appEmojis.js"
 import { requireAdministrator } from "./access.js"
 import {
   appendBackButton,
@@ -36,6 +32,7 @@ import {
   isConfigHubCustomId,
 } from "./constants.js"
 import { overflowMenu } from "../v2Components.js"
+import { addHeader, uiCode, uiField, uiHeader, uiHint, uiLines, uiSection } from "../ui.js"
 import { handleGeneralInteraction } from "./panels/general.js"
 import { handleModerationPanelInteraction } from "./panels/moderation.js"
 import { handlePartenariatPanelInteraction } from "./panels/partenariat.js"
@@ -59,14 +56,15 @@ function toSelectEmoji(name: AppEmojiName): { id: string } | string {
 
 export function buildMainHubContainer(client: Client): HubComponents {
   const entries = getAvailableEntries(client)
+  const intro = uiLines(
+    uiHeader("settings", "Configuration", "Tous les modules du bot, au même endroit"),
+    "",
+    uiField("cog", "Modules disponibles", uiCode(entries.length)),
+    uiField("people", "Accès", "Administrateurs du serveur")
+  )
   const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(appEmojiHeading("settings", "Configuration")))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
-  const intro =
-    `> *Configurez tous les modules du bot depuis ce panneau.*\n` +
-    `> *Sélectionnez un module ci-dessous pour ouvrir sa configuration.*\n\n` +
-    `> ${appEmojiText("cog")} **Modules disponibles :** \`${entries.length}\``
   container.addSeparatorComponents((s) => s.setDivider(true))
+  container.addTextDisplayComponents((t) => t.setContent(uiSection("file", "Choisir un module")))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new StringSelectMenuBuilder()
@@ -82,11 +80,14 @@ export function buildMainHubContainer(client: Client): HubComponents {
         )
     )
   )
+  container.addTextDisplayComponents((t) =>
+    t.setContent(uiHint("Astuce : `/config <module>` ouvre directement le panneau d'un module"))
+  )
   return [withIntroSection(container, intro)]
 }
 
 /**
- * Insère, sous le titre, une Section (texte + Overflow Menu en accessoire).
+ * Place en tête du container une Section (en-tête + Overflow Menu en accessoire).
  * Le builder discord.js ne connaît pas l'Overflow Menu : on passe par le JSON.
  */
 function withIntroSection(container: ContainerBuilder, intro: string) {
@@ -99,9 +100,7 @@ function withIntroSection(container: ContainerBuilder, intro: string) {
       { actions: [supportOverflowAction()] },
     ]).toJSON(),
   }
-  const components = [...json.components] as unknown[]
-  components.splice(2, 0, section)
-  const result = { ...json, components }
+  const result = { ...json, components: [section, ...json.components] }
   return { toJSON: () => result }
 }
 
@@ -109,15 +108,10 @@ export function buildAntiRaidHubContainer(client: Client): HubComponents {
   if (!client.enabledModules.has("ModerationAvancee")) return buildMainHubContainer(client)
 
   const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(appEmojiHeading("power", "Anti-raid")))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
+  addHeader(container, "power", "Anti-raid", "Protection avancée contre le spam, les raids et les abus")
   container.addTextDisplayComponents((t) =>
-    t.setContent(
-      `> *Protection avancée contre le spam, les raids et les abus.*\n` +
-        `> *Sélectionnez une section à configurer.*`
-    )
+    t.setContent(uiLines(uiSection("cog", "Sections"), uiField(null, "Disponibles", uiCode(ANTI_RAID_PANEL_IDS.length))))
   )
-  container.addSeparatorComponents((s) => s.setDivider(true))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new StringSelectMenuBuilder()
@@ -132,17 +126,7 @@ export function buildAntiRaidHubContainer(client: Client): HubComponents {
         )
     )
   )
-  const back = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  back.addActionRowComponents((row) =>
-    row.setComponents(
-      new ButtonBuilder()
-        .setCustomId(CFG_BACK)
-        .setLabel("Retour au hub")
-        .setEmoji(appEmojiComponent("file"))
-        .setStyle(ButtonStyle.Secondary)
-    )
-  )
-  return [container, back]
+  return appendBackButton([container], CFG_BACK, `${CFG_REFRESH_PREFIX}antiraid`)
 }
 
 async function openModulePanel(
