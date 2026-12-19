@@ -38,6 +38,7 @@ import {
 } from "./schema.js"
 import type { ReactionRolesEngine } from "./engine.js"
 import { publishPanel } from "./render.js"
+import { colorPickerLabel, hexToRgb, modalWithRaw, readColorPicker, rgbToHex } from "../v2Components.js"
 import { formatDurationMs } from "./messages.js"
 
 /**
@@ -410,15 +411,18 @@ function buildNameModal(panel: RolePanel): ModalBuilder {
   )
 }
 
-function buildEmbed1Modal(panel: RolePanel): ModalBuilder {
-  return new ModalBuilder().setCustomId(`${MODAL_PREFIX}emb1:${panel.id}`).setTitle("Embed du panel").addComponents(
+function buildEmbed1Modal(panel: RolePanel): PanelModal {
+  const modal = new ModalBuilder().setCustomId(`${MODAL_PREFIX}emb1:${panel.id}`).setTitle("Embed du panel").addComponents(
     textRow("title", "Titre", panel.embed.title, TextInputStyle.Short, PANEL_LIMITS.MAX_EMBED_TITLE, false),
     textRow("description", "Description", panel.embed.description, TextInputStyle.Paragraph, PANEL_LIMITS.MAX_EMBED_DESCRIPTION, false),
-    textRow("color", "Couleur (hex #rrggbb)", panel.embed.color, TextInputStyle.Short, 7, false),
     textRow("image", "Image (URL)", panel.embed.image ?? "", TextInputStyle.Short, PANEL_LIMITS.MAX_EMBED_URL, false),
     textRow("footer", "Pied de page", panel.embed.footer ?? "", TextInputStyle.Short, PANEL_LIMITS.MAX_EMBED_FOOTER, false)
   )
+  const color = colorPickerLabel({ customId: "color", label: "Couleur de l'embed", defaultColor: hexToRgb(panel.embed.color), required: true })
+  return modalWithRaw(modal, [color], "end")
 }
+
+type PanelModal = ModalBuilder | ReturnType<ModalBuilder["toJSON"]>
 
 function buildEmbed2Modal(panel: RolePanel): ModalBuilder {
   return new ModalBuilder().setCustomId(`${MODAL_PREFIX}emb2:${panel.id}`).setTitle("Author / Champs / Miniature").addComponents(
@@ -680,7 +684,7 @@ export async function handleReactionRolesInteraction(client: Client, interaction
   }
 
   // ------------------------- Modals panel --------------------------------
-  const panelModalOpeners: Record<string, (panel: RolePanel) => ModalBuilder> = {
+  const panelModalOpeners: Record<string, (panel: RolePanel) => PanelModal> = {
     name: buildNameModal,
     emb1: buildEmbed1Modal,
     emb2: buildEmbed2Modal,
@@ -793,7 +797,8 @@ export async function handleReactionRolesInteraction(client: Client, interaction
       if (panel) {
         panel.embed.title = fields("title")
         panel.embed.description = fields("description")
-        if (/^#?[0-9a-fA-F]{6}$/.test(fields("color"))) panel.embed.color = fields("color")
+        const picked = readColorPicker(interaction, "color")
+        if (typeof picked === "number") panel.embed.color = rgbToHex(picked)
         panel.embed.image = fields("image") || null
         panel.embed.footer = fields("footer") || null
         await engine.savePanel(panel)
