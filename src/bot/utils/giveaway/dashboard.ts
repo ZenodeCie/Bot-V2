@@ -5,7 +5,6 @@ import {
   ChannelSelectMenuBuilder,
   ChannelType,
   ContainerBuilder,
-  MessageFlags,
   ModalBuilder,
   RoleSelectMenuBuilder,
   StringSelectMenuBuilder,
@@ -17,7 +16,7 @@ import {
   type Interaction,
   type MessageComponentInteraction,
 } from "discord.js"
-import { appEmojiComponent, appEmojiHeading, appEmojiOrFallback, appEmojiText, type AppEmojiName } from "../appEmojis.js"
+import { appEmojiComponent, appEmojiOrFallback, appEmojiText } from "../appEmojis.js"
 import parseTime from "../parseTime.js"
 import {
   cancelGiveaway,
@@ -40,16 +39,9 @@ import {
   type GiveawayConfig,
   type GiveawayRecord,
 } from "./schema.js"
+import { UI_ACCENT, addClearRow, addEditRow, uiChannel, uiCode, uiField, uiHeader, uiHint, uiLines, uiRole, uiSection } from "../ui.js"
 
 export { COMPONENTS_V2_FLAGS, buildNoticeContainer, noticePayload } from "./notice.js"
-
-function channelMention(channelId: string | null): string {
-  return channelId ? `<#${channelId}>` : "*Aucun*"
-}
-
-function roleMention(roleId: string | null): string {
-  return roleId ? `<@&${roleId}>` : "*Aucun*"
-}
 
 function truncate(value: string, max: number): string {
   const trimmed = value.trim()
@@ -98,9 +90,10 @@ function buildManageRow(id: string, state: "active" | "ended" | "cancelled"): Ac
 }
 
 function formatActiveLine(giveaway: GiveawayRecord): string {
-  return (
-    `> ${appEmojiText("add")} **${truncate(giveaway.prize, 48)}** — <#${giveaway.channelId}> — ` +
-    `<t:${Math.floor(giveaway.endsAt / 1000)}:R> — \`${giveaway.participants.length}\` participant${giveaway.participants.length > 1 ? "s" : ""}`
+  const count = giveaway.participants.length
+  return uiLines(
+    `> ${appEmojiText("add")} **${truncate(giveaway.prize, 48)}** · <#${giveaway.channelId}>`,
+    uiHint(`Fin <t:${Math.floor(giveaway.endsAt / 1000)}:R> · ${count} participant${count > 1 ? "s" : ""} · ${giveaway.winnerCount} gagnant${giveaway.winnerCount > 1 ? "s" : ""}`)
   )
 }
 
@@ -110,26 +103,26 @@ export function buildGiveawayContainer(
   config: GiveawayConfig,
   active: GiveawayRecord[]
 ): ContainerBuilder[] {
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(appEmojiHeading("add", "Giveaway")))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
+  const container = new ContainerBuilder().setAccentColor(active.length ? UI_ACCENT.on : CONTAINER_ACCENT)
+  container.addSectionComponents((section) =>
+    section
+      .addTextDisplayComponents((t) =>
+        t.setContent(
+          uiLines(
+            uiHeader("add", "Giveaway", "Participation par bouton, tirages repris après un redémarrage"),
+            "",
+            uiField(null, "En cours", uiCode(active.length))
+          )
+        )
+      )
+      .setButtonAccessory((btn) =>
+        btn.setCustomId("gw_create").setLabel("Créer").setEmoji(appEmojiComponent("add")).setStyle(ButtonStyle.Success)
+      )
+  )
+  container.addSeparatorComponents((s) => s.setDivider(true))
   container.addTextDisplayComponents((t) =>
-    t.setContent(
-      `> *Lancez un giveaway, les membres participent via un bouton. Les tirages et messages sont repris après un redémarrage.*\n\n` +
-        `> ${appEmojiText("file")} ***Salon par défaut :** ${channelMention(config.defaultChannelId)}*\n` +
-        `> ${appEmojiText("people")} ***Gagnants par défaut :** \`${config.defaultWinnerCount}\`*\n` +
-        `> ${appEmojiText("people")} ***Rôle requis :** ${roleMention(config.requiredRoleId)}*\n` +
-        `> ${appEmojiText("file")} ***En cours :** \`${active.length}\`*`
-    )
+    t.setContent(uiLines(uiSection("file", "Salon par défaut"), uiField(null, "Actuel", uiChannel(config.defaultChannelId))))
   )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Créer un giveaway**\n> Ouvre un formulaire (prix, durée, gagnants)."))
-      .setButtonAccessory((btn) => btn.setCustomId("gw_create").setEmoji(appEmojiComponent("add")).setStyle(ButtonStyle.Success))
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("file")} **Salon par défaut**`))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new ChannelSelectMenuBuilder()
@@ -139,52 +132,26 @@ export function buildGiveawayContainer(
         .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
     )
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Retirer le salon**"))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("gw_channel_clear")
-          .setEmoji(appEmojiComponent("cancel"))
-          .setStyle(ButtonStyle.Danger)
-          .setDisabled(!config.defaultChannelId)
-      )
-  )
+  addClearRow(container, "Retirer le salon par défaut", "gw_channel_clear", !config.defaultChannelId)
   container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("people")} **Rôle requis par défaut**`))
+  container.addTextDisplayComponents((t) =>
+    t.setContent(uiLines(uiSection("people", "Rôle requis par défaut"), uiField(null, "Actuel", uiRole(config.requiredRoleId))))
+  )
   container.addActionRowComponents((row) =>
     row.setComponents(
       new RoleSelectMenuBuilder().setCustomId("gw_role").setPlaceholder("Choisir le rôle...").setMaxValues(1)
     )
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Retirer le rôle**"))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("gw_role_clear")
-          .setEmoji(appEmojiComponent("cancel"))
-          .setStyle(ButtonStyle.Danger)
-          .setDisabled(!config.requiredRoleId)
-      )
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Gagnants par défaut**\n> \`${config.defaultWinnerCount}\``))
-      .setButtonAccessory((btn) => btn.setCustomId("gw_winners").setEmoji(appEmojiComponent("people")).setStyle(ButtonStyle.Secondary))
-  )
+  addClearRow(container, "Retirer le rôle requis", "gw_role_clear", !config.requiredRoleId)
+  addEditRow(container, uiField(null, "Gagnants par défaut", uiCode(config.defaultWinnerCount)), "gw_winners")
   container.addSeparatorComponents((s) => s.setDivider(true))
   if (active.length === 0) {
     container.addTextDisplayComponents((t) =>
-      t.setContent(`${appEmojiText("file")} **Giveaways en cours**\n> *Aucun giveaway actif.*`)
+      t.setContent(uiLines(uiSection("file", "Giveaways en cours"), uiHint("Aucun giveaway actif — lancez-en un avec « Créer »")))
     )
   } else {
     container.addTextDisplayComponents((t) =>
-      t.setContent(
-        `${appEmojiText("file")} **Giveaways en cours (${active.length})**\n` +
-          active.slice(0, 8).map(formatActiveLine).join("\n")
-      )
+      t.setContent(uiLines(uiSection("file", `Giveaways en cours ${uiCode(active.length)}`), ...active.slice(0, 6).map(formatActiveLine)))
     )
     container.addActionRowComponents((row) =>
       row.setComponents(
