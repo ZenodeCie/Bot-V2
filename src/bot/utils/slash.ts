@@ -182,11 +182,34 @@ export function resolveSlashCommand(client: Client, interaction: ChatInputComman
       if (ROOT_SLASH_NAMES.has(command.name)) return false
       const group = SLASH_GROUPS[command.category]
       if (!group) return false
-      return group.name === interaction.commandName && slashSubcommandName(command) === sub
+      return groupCommandNames(group.name).includes(interaction.commandName) && slashSubcommandName(command) === sub
     })
     if (grouped) return grouped
   }
   return client.commands.get(interaction.commandName)
+}
+
+/** Discord limite un groupe à 25 sous-commandes : au-delà on crée `/groupe-2`, `/groupe-3`… */
+const MAX_SUBCOMMANDS = 25
+const MAX_GROUP_CHUNKS = 4
+
+function chunkSubcommands(commands: Command[]): Command[][] {
+  const chunks: Command[][] = []
+  for (let i = 0; i < commands.length && chunks.length < MAX_GROUP_CHUNKS; i += MAX_SUBCOMMANDS) {
+    chunks.push(commands.slice(i, i + MAX_SUBCOMMANDS))
+  }
+  if (commands.length > MAX_SUBCOMMANDS * MAX_GROUP_CHUNKS) {
+    console.warn(`Slash group has ${commands.length} subcommands — extra commands skipped`)
+  }
+  return chunks
+}
+
+function groupChunkName(name: string, index: number): string {
+  return index === 0 ? name : `${name}-${index + 1}`
+}
+
+function groupCommandNames(name: string): string[] {
+  return Array.from({ length: MAX_GROUP_CHUNKS }, (_, index) => groupChunkName(name, index))
 }
 
 export function buildSlashBody(commands: Command[]): RESTPostAPIChatInputApplicationCommandsJSONBody[] {
@@ -198,16 +221,16 @@ export function buildSlashBody(commands: Command[]): RESTPostAPIChatInputApplica
     const group = SLASH_GROUPS[category]
     if (!group) continue
     const sorted = [...bucket].sort((a, b) => slashSubcommandName(a).localeCompare(slashSubcommandName(b)))
-    if (sorted.length > 25) {
-      console.warn(`Slash group /${group.name} has ${sorted.length} subcommands (Discord max 25) — extra commands skipped`)
-    }
-    body.push({
-      name: group.name,
-      description: group.description.slice(0, 100),
-      type: ApplicationCommandType.ChatInput,
-      options: sorted.slice(0, 25).map(toSubcommand),
-      dm_permission: false,
-      default_member_permissions: permissionsPayload(sorted),
+    const chunks = chunkSubcommands(sorted)
+    chunks.forEach((chunk, index) => {
+      body.push({
+        name: groupChunkName(group.name, index),
+        description: (chunks.length > 1 ? `${group.description} (${index + 1}/${chunks.length})` : group.description).slice(0, 100),
+        type: ApplicationCommandType.ChatInput,
+        options: chunk.map(toSubcommand),
+        dm_permission: false,
+        default_member_permissions: permissionsPayload(chunk),
+      })
     })
   }
 
