@@ -1,6 +1,6 @@
 import { EmbedBuilder, type Client, type Message } from "discord.js"
+import { uiHeader, uiNormalize } from "../../utils/ui.js"
 import { colors } from "../../config.js"
-import { appEmojiHeading } from "../../utils/appEmojis.js"
 import buildErrorEmbed from "../../utils/errorEmbed.js"
 
 const QUOTES_API = "https://pasfutefute.fr/api/quotes/random"
@@ -41,7 +41,7 @@ export default {
 
     const embed = new EmbedBuilder()
       .setTitle(" ")
-      .setDescription(`${appEmojiHeading("file", "Pas fute fute")}\n> *« ${quote} »*`)
+      .setDescription(uiNormalize(`${uiHeader("file", "Pas fute fute")}\n> *« ${quote} »*`))
     if (colors.prime) embed.setColor(colors.prime)
 
     return message.reply({ embeds: [embed] })
