@@ -173,3 +173,21 @@ export function addClearRow(container: ContainerBuilder, hint: string, customId:
       )
   )
 }
+
+/** Ligne « Publier / actualiser » : salon cible + bouton vert (désactivé sans salon). */
+export function addPublishRow(container: ContainerBuilder, channelId: string | null, customId: string): ContainerBuilder {
+  return container.addSectionComponents((section) =>
+    section
+      .addTextDisplayComponents((t) =>
+        t.setContent(
+          uiLines(
+            uiField(null, "Publication", channelId ? uiChannel(channelId) : "*Choisissez d'abord un salon*"),
+            uiHint("Envoie ou met à jour le message dans le salon")
+          )
+        )
+      )
+      .setButtonAccessory((btn) =>
+        btn.setCustomId(customId).setLabel("Publier").setEmoji(appEmojiComponent("check")).setStyle(ButtonStyle.Success).setDisabled(!channelId)
+      )
+  )
+}
