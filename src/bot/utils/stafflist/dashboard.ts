@@ -1,6 +1,5 @@
 import {
   ActionRowBuilder,
-  ButtonStyle,
   ChannelSelectMenuBuilder,
   ChannelType,
   ContainerBuilder,
@@ -17,7 +16,7 @@ import {
   type MessageComponentInteraction,
 } from "discord.js"
 import { colors } from "../../config.js"
-import { appEmojiComponent, appEmojiHeading, appEmojiOrFallback, appEmojiText, type AppEmojiName } from "../appEmojis.js"
+import { appEmojiHeading, type AppEmojiName } from "../appEmojis.js"
 import { publishStaffList, republishIfPublished } from "./engine.js"
 import {
   MAX_ROLES,
@@ -27,21 +26,22 @@ import {
   updateConfig,
   type StaffListConfig,
 } from "./schema.js"
+import {
+  addClearRow,
+  addEditRow,
+  addPublishRow,
+  addToggleHeader,
+  addToggleRow,
+  stateAccent,
+  uiChannel,
+  uiCode,
+  uiField,
+  uiHint,
+  uiLines,
+  uiSection,
+} from "../ui.js"
 
 export const COMPONENTS_V2_FLAGS = MessageFlags.IsComponentsV2
-const CONTAINER_ACCENT = 0x36373e
-
-function onOff(enabled: boolean): string {
-  return enabled ? `${appEmojiText("power")} Activé` : `${appEmojiText("power")} Désactivé`
-}
-
-function yesNo(value: boolean): string {
-  return value ? `${appEmojiText("check")} Oui` : `${appEmojiText("cancel")} Non`
-}
-
-function channelMention(channelId: string | null): string {
-  return channelId ? `<#${channelId}>` : "Aucun"
-}
 
 function previewText(value: string, max = 80): string {
   const one = value.replace(/\s+/g, " ").trim()
@@ -91,33 +91,17 @@ async function requireManageGuild(interaction: Interaction): Promise<boolean> {
 }
 
 export function buildStaffListContainer(_client: Client, guild: Guild, config: StaffListConfig): ContainerBuilder[] {
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(`# ${appEmojiText("people")} 〃 Liste du Staff`))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
+  const container = new ContainerBuilder().setAccentColor(stateAccent(config.enabled))
+  addToggleHeader(container, {
+    emoji: "people",
+    title: "Liste du Staff",
+    subtitle: "Liste automatique, groupée par rôle et actualisée en temps réel",
+    enabled: config.enabled,
+    customId: "sl_toggle",
+  })
   container.addTextDisplayComponents((t) =>
-    t.setContent(
-      `> *Liste automatique du staff, groupée par rôle et actualisée en temps réel.*\n\n` +
-        `> **État :** ${onOff(config.enabled)}\n` +
-        `> ${appEmojiText("file")} **Salon :** ${channelMention(config.channelId)}\n` +
-        `> ${appEmojiText("people")} **Rôles :** ${roleSummary(guild, config)}\n` +
-        `> ${appEmojiText("power")} **Statut :** ${config.showStatus ? `${appEmojiText("check")} Affiché` : `${appEmojiText("cancel")} Masqué`}\n` +
-        `> ${appEmojiText("people")} **Ignorer les bots :** ${yesNo(config.ignoreBots)}\n` +
-        `> ${appEmojiText("file")} **Titre :** ${previewText(config.title || "Liste du Staff")}`
-    )
+    t.setContent(uiLines(uiSection("file", "Salon de la liste"), uiField(null, "Actuel", uiChannel(config.channelId))))
   )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Activation**\n> ${onOff(config.enabled)}`))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("sl_toggle")
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.enabled ? ButtonStyle.Danger : ButtonStyle.Success)
-      )
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("file")} **Salon de la liste**`))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new ChannelSelectMenuBuilder()
@@ -127,27 +111,27 @@ export function buildStaffListContainer(_client: Client, guild: Guild, config: S
         .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
     )
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Retirer le salon**"))
-      .setButtonAccessory((btn) =>
-        btn.setCustomId("sl_channel_clear").setEmoji(appEmojiComponent("cancel")).setStyle(ButtonStyle.Danger).setDisabled(!config.channelId)
-      )
-  )
+  addClearRow(container, "Retirer le salon configuré", "sl_channel_clear", !config.channelId)
   container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("people")} **Ajouter des rôles staff**`))
+  container.addTextDisplayComponents((t) =>
+    t.setContent(
+      uiLines(
+        uiSection("people", "Rôles staff"),
+        uiField(null, "Suivis", `${uiCode(`${config.roleIds.length}/${MAX_ROLES}`)} ${roleSummary(guild, config)}`)
+      )
+    )
+  )
   container.addActionRowComponents((row) =>
     row.setComponents(
       new RoleSelectMenuBuilder()
         .setCustomId("sl_role_add")
-        .setPlaceholder("Ajouter des rôles...")
+        .setPlaceholder(config.roleIds.length >= MAX_ROLES ? "Limite de rôles atteinte" : "Ajouter des rôles...")
         .setMinValues(1)
         .setMaxValues(5)
         .setDisabled(config.roleIds.length >= MAX_ROLES)
     )
   )
   if (config.roleIds.length > 0) {
-    container.addTextDisplayComponents((t) => t.setContent("**Retirer des rôles**"))
     container.addActionRowComponents((row) =>
       row.setComponents(
         new StringSelectMenuBuilder()
@@ -165,48 +149,22 @@ export function buildStaffListContainer(_client: Client, guild: Guild, config: S
     )
   }
   container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) =>
-        t.setContent(`**Titre et description**\n> ${previewText(config.title || "Liste du Staff")}`)
-      )
-      .setButtonAccessory((btn) => btn.setCustomId("sl_text").setEmoji(appEmojiComponent("cog")).setStyle(ButtonStyle.Secondary))
+  container.addTextDisplayComponents((t) => t.setContent(uiSection("cog", "Contenu & affichage")))
+  addEditRow(container, uiLines(uiField(null, "Titre", previewText(config.title || "Liste du Staff")), uiHint(previewText(config.description, 90))), "sl_text")
+  addPublishRow(container, config.channelId, "sl_publish")
+  addToggleRow(
+    container,
+    "Statut en ligne",
+    config.showStatus,
+    "sl_status",
+    config.showStatus ? "Affiché à côté de chaque membre" : "Masqué dans la liste"
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent("**Publier / actualiser**\n> Envoie ou met à jour le message dans le salon."))
-      .setButtonAccessory((btn) =>
-        btn.setCustomId("sl_publish").setEmoji(appEmojiComponent("check")).setStyle(ButtonStyle.Success).setDisabled(!config.channelId)
-      )
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) =>
-        t.setContent(
-          `**Statut en ligne**\n> ${config.showStatus ? `Affiché à côté de chaque membre ${appEmojiText("check")}` : `Masqué ${appEmojiText("cancel")}`}`
-        )
-      )
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("sl_status")
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.showStatus ? ButtonStyle.Success : ButtonStyle.Danger)
-      )
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) =>
-        t.setContent(
-          `**Ignorer les bots**\n> ${config.ignoreBots ? `Les bots n'apparaissent pas ${appEmojiText("check")}` : `Les bots apparaissent ${appEmojiText("cancel")}`}`
-        )
-      )
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("sl_bots")
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.ignoreBots ? ButtonStyle.Success : ButtonStyle.Danger)
-      )
+  addToggleRow(
+    container,
+    "Ignorer les bots",
+    config.ignoreBots,
+    "sl_bots",
+    config.ignoreBots ? "Les bots n'apparaissent pas" : "Les bots apparaissent dans la liste"
   )
   return [container]
 }
