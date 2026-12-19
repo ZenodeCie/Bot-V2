@@ -7,14 +7,17 @@ import {
   EmbedBuilder,
   MessageFlags,
   ModalBuilder,
-  StringSelectMenuBuilder,
   TextInputBuilder,
   TextInputStyle,
+  ContainerBuilder,
+  type APIMessageTopLevelComponent,
   type Client,
   type Guild,
+  type JSONEncodable,
   type Interaction,
   type Message,
 } from "discord.js"
+import { containerWithRaw, overflowMenu, rawActionRow } from "../../utils/v2Components.js"
 import { UI_ACCENT, uiCode, uiField, uiHeader, uiHint, uiLines, uiQuote, uiSection } from "../../utils/ui.js"
 import formatTime from "../../utils/formatTime.js"
 import parseTime from "../../utils/parseTime.js"
@@ -32,6 +35,7 @@ import { formatDate, logCommandUse, replyError, requireGuild, resolveTarget } fr
 import { getUserNote, setUserNote } from "../../utils/moderation/notes.js"
 import { ACTION_EMOJIS, ACTION_LABELS, ModCase, STATUS_LABELS, type ModCaseDoc } from "../../utils/moderation/schema.js"
 import {
+  appEmojiComponent,
   appEmojiOrFallback,
   appEmojiText,
   type AppEmojiName,
@@ -40,16 +44,6 @@ import {
 const PER_PAGE = 3
 
 const CARD_COLOR = 0x2b2d31
-
-const SELECT_EMOJIS: Record<CardAction, AppEmojiName> = {
-  WARN: "cancel",
-  KICK: "cancel",
-  BAN: "cancel",
-  TIMEOUT: "loop",
-  MUTE: "cancel",
-  TEMPBAN: "loop",
-  TEMPMUTE: "loop",
-}
 
 const STATUS_LABELS_MAP: Record<string, string> = {
   online: "En ligne",
@@ -95,13 +89,34 @@ function buildSanctionLines(cases: ModCaseDoc[]): string {
     .join("\n\n")
 }
 
+type CardComponents = JSONEncodable<APIMessageTopLevelComponent>[]
+
+/** Couleur de la fiche : rouge si sanction lourde active, orange si avertissements actifs, sinon neutre. */
+function cardAccent(cases: ModCaseDoc[]): number {
+  const active = cases.filter((c) => c.status === "SUCCESS" && (!c.endAt || c.endAt > Date.now()))
+  if (active.some((c) => ["BAN", "TEMPBAN", "MUTE", "TEMPMUTE", "TIMEOUT"].includes(c.action))) return UI_ACCENT.danger
+  if (active.some((c) => c.action === "WARN")) return UI_ACCENT.warning
+  return CARD_COLOR
+}
+
+function sanctionSummary(cases: ModCaseDoc[]): string {
+  const counts = new Map<string, number>()
+  for (const c of cases) counts.set(ACTION_LABELS[c.action], (counts.get(ACTION_LABELS[c.action]) ?? 0) + 1)
+  if (counts.size === 0) return uiHint("Casier vierge")
+  return [...counts.entries()].map(([label, count]) => `${uiCode(count)} ${label}`).join(" · ")
+}
+
+function cardActionId(guildId: string, targetId: string, requesterId: string, action: string): string {
+  return `modcard_act_${guildId}_${targetId}_${requesterId}_${action}`
+}
+
 async function renderCard(
   client: Client,
   guildId: string,
   targetId: string,
   requesterId: string,
   page: number
-): Promise<{ embeds: EmbedBuilder[]; components: ActionRowBuilder<ButtonBuilder | StringSelectMenuBuilder>[]; totalPages: number }> {
+): Promise<{ components: CardComponents; totalPages: number }> {
   const guild: Guild | null = client.guilds.cache.get(guildId) ?? null
   const member = guild ? await guild.members.fetch(targetId).catch(() => null) : null
   const user = member?.user ?? (await client.users.fetch(targetId).catch(() => null))
@@ -115,72 +130,100 @@ async function renderCard(
   const statusRaw = member?.presence?.status ?? "offline"
   const status = STATUS_LABELS_MAP[statusRaw] ?? "Hors ligne"
   const statusEmoji = appEmojiText(STATUS_EMOJIS[statusRaw] ?? "cancel")
-
   const joinedTs = member?.joinedTimestamp ? Math.floor(member.joinedTimestamp / 1000) : null
   const createdTs = user ? Math.floor(user.createdTimestamp / 1000) : null
-
   const topRole = member ? (member.roles.highest.id === member.guild.id ? "@everyone" : member.roles.highest.toString()) : "—"
-  const description = uiLines(
-    uiHeader("people", "Fiche de modération", `<@${targetId}> · ${user?.username ?? targetId}${user?.bot ? " · BOT" : ""}`),
-    "",
-    uiField(null, "Surnom", member?.nickname ?? "—"),
-    uiField(null, "Statut", `${statusEmoji} ${status}`),
-    uiField(null, "Rôle principal", topRole),
-    uiField(null, "Compte créé", createdTs ? `<t:${createdTs}:d> · <t:${createdTs}:R>` : "—"),
-    uiField(null, "Arrivée", joinedTs ? `<t:${joinedTs}:d> · <t:${joinedTs}:R>` : "*Pas sur le serveur*"),
-    "",
-    uiSection("file", "Note interne"),
-    `> ${note ? note.content : "*Aucune note définie.*"}`,
-    note && uiHint(`Écrite par ${note.authorName} · modifiée par ${note.lastEditorName} <t:${Math.floor(note.updatedAt / 1000)}:R>`),
-    "",
-    uiSection("cancel", `Sanctions ${uiCode(all.length)}`),
-    slice.length ? buildSanctionLines(slice) : uiHint("Aucune sanction enregistrée"),
-    "",
-    uiHint(`Page ${safe + 1}/${totalPages}`)
+  const timedOutUntil = member?.communicationDisabledUntilTimestamp ?? null
+
+  const container = new ContainerBuilder().setAccentColor(cardAccent(all))
+  container.addSectionComponents((section) =>
+    section
+      .addTextDisplayComponents((t) =>
+        t.setContent(
+          uiLines(
+            uiHeader("people", "Fiche de modération", `<@${targetId}> · ${user?.username ?? targetId}${user?.bot ? " · BOT" : ""}`),
+            "",
+            uiField(null, "Statut", `${statusEmoji} ${status}`),
+            uiField(null, "Surnom", member?.nickname ?? "—"),
+            uiField(null, "Rôle principal", topRole),
+            uiField(null, "Compte créé", createdTs ? `<t:${createdTs}:d> · <t:${createdTs}:R>` : "—"),
+            uiField(null, "Arrivée", joinedTs ? `<t:${joinedTs}:d> · <t:${joinedTs}:R>` : "*Pas sur le serveur*"),
+            timedOutUntil && timedOutUntil > Date.now() ? uiField("loop", "Exclu jusqu'à", `<t:${Math.floor(timedOutUntil / 1000)}:R>`) : null
+          )
+        )
+      )
+      .setThumbnailAccessory((thumb) => thumb.setURL(user?.displayAvatarURL({ size: 256 }) ?? "https://cdn.discordapp.com/embed/avatars/0.png"))
+  )
+  container.addSeparatorComponents((s) => s.setDivider(true))
+  container.addSectionComponents((section) =>
+    section
+      .addTextDisplayComponents((t) =>
+        t.setContent(
+          uiLines(
+            uiSection("file", "Note interne"),
+            `> ${note ? note.content : "*Aucune note définie.*"}`,
+            note && uiHint(`Écrite par ${note.authorName} · modifiée par ${note.lastEditorName} <t:${Math.floor(note.updatedAt / 1000)}:R>`)
+          )
+        )
+      )
+      .setButtonAccessory((btn) =>
+        btn
+          .setCustomId(`modcard_note_${guildId}_${targetId}_${requesterId}`)
+          .setLabel(note ? "Modifier" : "Ajouter")
+          .setEmoji(appEmojiComponent("settings"))
+          .setStyle(ButtonStyle.Secondary)
+      )
+  )
+  container.addSeparatorComponents((s) => s.setDivider(true))
+  container.addTextDisplayComponents((t) =>
+    t.setContent(
+      uiLines(
+        uiSection("cancel", `Sanctions ${uiCode(all.length)}`),
+        sanctionSummary(all),
+        "",
+        slice.length ? buildSanctionLines(slice) : uiHint("Aucune sanction enregistrée")
+      )
+    )
   )
 
-  const embed = new EmbedBuilder()
-    .setTitle(" ")
-    .setDescription(description)
-    .setColor(CARD_COLOR)
-    .setThumbnail(user?.displayAvatarURL() ?? null)
-    .setFooter({ text: guild ? guild.name : "Fiche de modération" })
-
-  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`modcard_note_${guildId}_${targetId}_${requesterId}`)
-      .setLabel("Note")
-      .setEmoji(appEmojiOrFallback("cog"))
-      .setStyle(ButtonStyle.Secondary),
+  const menu = overflowMenu([
+    {
+      label: "Sanctionner",
+      actions: CARD_ACTIONS.map((action) => ({
+        customId: cardActionId(guildId, targetId, requesterId, action),
+        label: CARD_ACTION_LABELS[action],
+        description: ACTION_REQUIRES_DURATION[action] ? "Raison + durée" : "Raison",
+        danger: action === "BAN" || action === "TEMPBAN" || action === "KICK",
+      })),
+    },
+    {
+      actions: [{ customId: cardActionId(guildId, targetId, requesterId, "REFRESH"), label: "Rafraîchir", description: "Recharger la fiche" }],
+    },
+  ])
+  const navRow = rawActionRow([
     new ButtonBuilder()
       .setCustomId(`modcard_nav_${guildId}_${targetId}_${requesterId}_${safe}_prev`)
-      .setLabel("◀ Précédent")
+      .setLabel("◀")
       .setStyle(ButtonStyle.Secondary)
       .setDisabled(safe <= 0),
     new ButtonBuilder()
-      .setCustomId(`modcard_nav_${guildId}_${targetId}_${requesterId}_${safe}_next`)
-      .setLabel("Suivant ▶")
+      .setCustomId(`modcard_page_${guildId}_${targetId}`)
+      .setLabel(`Page ${safe + 1}/${totalPages}`)
       .setStyle(ButtonStyle.Secondary)
-      .setDisabled(safe >= totalPages - 1)
-  )
+      .setDisabled(true),
+    new ButtonBuilder()
+      .setCustomId(`modcard_nav_${guildId}_${targetId}_${requesterId}_${safe}_next`)
+      .setLabel("▶")
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(safe >= totalPages - 1),
+    menu,
+  ])
 
-  const select = new StringSelectMenuBuilder()
-    .setCustomId(`modcard_punish_${guildId}_${targetId}_${requesterId}`)
-    .setPlaceholder("Sanctionner l'utilisateur...")
-    .addOptions(
-      CARD_ACTIONS.map((action) => ({
-        label: CARD_ACTION_LABELS[action],
-        description: ACTION_REQUIRES_DURATION[action] ? "Nécessite une durée" : "Sans durée",
-        emoji: appEmojiOrFallback(SELECT_EMOJIS[action]),
-        value: action,
-      }))
-    )
+  return { components: [containerWithRaw(container, [navRow])], totalPages }
+}
 
-  return {
-    embeds: [embed],
-    components: [row, new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select)],
-    totalPages,
-  }
+function cardPayload(components: CardComponents) {
+  return { components, embeds: [], flags: MessageFlags.IsComponentsV2 as const }
 }
 
 async function updateCardMessage(
@@ -196,8 +239,8 @@ async function updateCardMessage(
   if (!channel || !channel.isTextBased()) return false
   const message = await channel.messages.fetch(ref.messageId).catch(() => null)
   if (!message) return false
-  const { embeds, components } = await renderCard(client, guildId, targetId, requesterId, page)
-  await message.edit({ embeds, components })
+  const { components } = await renderCard(client, guildId, targetId, requesterId, page)
+  await message.edit(cardPayload(components))
   return true
 }
 
@@ -271,9 +314,9 @@ export default {
     if (!resolved.ok) return replyError(_message, "400 Bad Request", `> *${resolved.error}*`)
     const target = resolved.target
 
-    const { embeds, components } = await renderCard(client, guild.id, target.id, _message.author.id, 0)
+    const { components } = await renderCard(client, guild.id, target.id, _message.author.id, 0)
 
-    const sent = await _message.reply({ embeds, components })
+    const sent = await _message.reply({ ...cardPayload(components), allowedMentions: { parse: [] } })
     cardRefs.set(`${guild.id}:${target.id}`, {
       channelId: sent.channel.id,
       messageId: sent.id,
@@ -329,8 +372,33 @@ export default {
         }
         const current = Number(pageStr)
         const requested = dir === "prev" ? Math.max(0, current - 1) : current + 1
-        const { embeds, components } = await renderCard(client, guildId, targetId, requesterId, requested)
-        await interaction.update({ embeds, components })
+        const { components } = await renderCard(client, guildId, targetId, requesterId, requested)
+        await interaction.update(cardPayload(components))
+        return true
+      }
+
+      const actMatch = /^modcard_act_(\d+)_(\d+)_(\d+)_(\w+)$/.exec(interaction.customId)
+      if (actMatch) {
+        const [, guildId, targetId, requesterId, actionStr] = actMatch
+        if (interaction.user.id !== requesterId) {
+          await interaction.reply({ content: "> *Cette interaction ne vous appartient pas.*", flags: MessageFlags.Ephemeral })
+          return true
+        }
+        if (actionStr === "REFRESH") {
+          const { components } = await renderCard(client, guildId, targetId, requesterId, 0)
+          await interaction.update(cardPayload(components))
+          return true
+        }
+        const action = actionStr as CardAction
+        if (!CARD_ACTIONS.includes(action)) return true
+        if (!interaction.memberPermissions?.has(ACTION_PERMISSIONS[action])) {
+          await interaction.reply({
+            content: `> *Vous n'avez pas la permission nécessaire pour **${CARD_ACTION_LABELS[action]}**.*`,
+            flags: MessageFlags.Ephemeral,
+          })
+          return true
+        }
+        await interaction.showModal(buildPunishModal(guildId, targetId, requesterId, action))
         return true
       }
     }
