@@ -1,6 +1,7 @@
 import { EmbedBuilder, type Client, type Guild, type GuildMember, type Message } from "discord.js"
 import { colors } from "../../config.js"
-import { appEmojiHeading, type AppEmojiName } from "../appEmojis.js"
+import { type AppEmojiName } from "../appEmojis.js"
+import { uiEmbed } from "../ui.js"
 import buildErrorEmbed from "../errorEmbed.js"
 
 export function logCommandUse(name: string, message: Message): void {
@@ -27,9 +28,7 @@ export function buildModEmbed(
   desc: string,
   color: `#${string}` | null = colors.red
 ): EmbedBuilder {
-  const embed = new EmbedBuilder().setTitle(" ").setDescription(`${appEmojiHeading(name, title)}\n${desc}`)
-  if (color) embed.setColor(color)
-  return embed
+  return uiEmbed(name, title, desc, { color })
 }
 
 export function resolveIdFromArg(arg: string): string | null {
