@@ -37,6 +37,24 @@ import {
   type TicketEmbedConfig,
   type TicketsConfig,
 } from "./schema.js"
+import {
+  addClearRow,
+  addEditRow,
+  addHeader,
+  addToggleHeader,
+  addToggleRow,
+  stateAccent,
+  uiChannel,
+  uiCode,
+  uiField,
+  uiHeader,
+  uiHint,
+  uiLines,
+  uiRole,
+  uiRoles,
+  uiSection,
+  uiStatus,
+} from "../ui.js"
 import { colorPickerLabel, hexToRgb, modalWithRaw, readColorPicker, rgbToHex } from "../v2Components.js"
 
 const CONTAINER_ACCENT = 0x36373e
@@ -56,23 +74,6 @@ type EmojiKey = keyof typeof EMOJI_KEYS
 
 const emoji = (key: EmojiKey): { id: string } | { name: string } => appEmojiComponent(EMOJI_KEYS[key])
 const tag = (key: EmojiKey): string => appEmojiText(EMOJI_KEYS[key])
-
-function onOff(enabled: boolean): string {
-  return enabled ? `${tag("enable")} Activé` : `${tag("disable")} Désactivé`
-}
-
-function channelMention(channelId: string | null): string {
-  return channelId ? `<#${channelId}>` : "Aucun"
-}
-
-function roleMention(roleId: string | null): string {
-  return roleId ? `<@&${roleId}>` : "Aucun"
-}
-
-function roleList(roleIds: string[]): string {
-  if (roleIds.length === 0) return "Aucun"
-  return roleIds.map((roleId) => `<@&${roleId}>`).join(" ")
-}
 
 function previewText(value: string, max = 80): string {
   const one = value.replace(/\s+/g, " ").trim()
@@ -146,41 +147,30 @@ export function buildTicketsPayload(
   guild: Guild,
   config: TicketsConfig
 ): Array<ActionRowBuilder<ButtonBuilder | StringSelectMenuBuilder> | ContainerBuilder> {
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(`# ${tag("notes")} 〃 Tickets`))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
+  const container = new ContainerBuilder().setAccentColor(stateAccent(config.categories.length > 0))
   container.addTextDisplayComponents((t) =>
     t.setContent(
-      `> *Système de tickets avec catégories personnalisables, claim et logs.*\n\n` +
-        `> **Type :** ${config.type === "select" ? "Menu déroulant" : "Boutons"}\n` +
-        `> **Claim :** ${onOff(config.claimEnabled)}\n` +
-        `> **Boutons additionnels :** ${config.enabledButtons.length}/${TICKET_BUTTON_KEYS.length}\n` +
-        `> **Rôle requis :** ${roleMention(config.requiredRoleIds[0] ?? null)}\n` +
-        `> **Rôles blacklist :** ${
-          config.blacklistRoleIds.length > 0
-            ? roleList(config.blacklistRoleIds)
-            : "Aucun"
-        }\n` +
-        `> ${tag("channel")} **Logs :** ${channelMention(config.logsChannelId)}\n` +
-        `> **Catégories :** \`${config.categories.length}/${MAX_CATEGORIES}\``
+      uiLines(
+        uiHeader("file", "Tickets", "Catégories personnalisables, claim, logs et avis"),
+        "",
+        uiField(null, "Catégories", uiCode(`${config.categories.length}/${MAX_CATEGORIES}`)),
+        uiField(null, "Ouverture", uiCode(config.type === "select" ? "Menu déroulant" : "Boutons")),
+        uiField(null, "Avis", uiStatus(config.reviewEnabled)),
+        "",
+        uiSection("people", "Accès"),
+        uiField(null, "Rôle requis", uiRole(config.requiredRoleIds[0] ?? null)),
+        uiField(null, "Rôles blacklist", uiRoles(config.blacklistRoleIds)),
+        uiField(null, "Logs", uiChannel(config.logsChannelId))
+      )
     )
   )
   container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) =>
-        t.setContent(
-          `**Bouton Claim & Type d'ouverture**\n> Claim : ${onOff(config.claimEnabled)} · Type : ${
-            config.type === "select" ? "Menu déroulant" : "Boutons"
-          }`
-        )
-      )
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("tk_claim_toggle")
-          .setEmoji(config.claimEnabled ? emoji("disable") : emoji("enable"))
-          .setStyle(config.claimEnabled ? ButtonStyle.Success : ButtonStyle.Danger)
-      )
+  addToggleRow(
+    container,
+    "Bouton Claim",
+    config.claimEnabled,
+    "tk_claim_toggle",
+    config.claimEnabled ? "Le staff peut s'attribuer un ticket" : "Pas de prise en charge explicite"
   )
   container.addActionRowComponents((row) =>
     row.setComponents(
@@ -189,8 +179,8 @@ export function buildTicketsPayload(
         .setPlaceholder("Type d'ouverture : Boutons / Menu...")
         .setMaxValues(1)
         .addOptions(
-          { label: "Boutons", value: "button", description: "Un bouton par catégorie sous l'embed", emoji: "🔘" },
-          { label: "Menu déroulant", value: "select", description: "Un menu de sélection des catégories", emoji: "📋" }
+          { label: "Boutons", value: "button", description: "Un bouton par catégorie sous l'embed", emoji: "🔘", default: config.type !== "select" },
+          { label: "Menu déroulant", value: "select", description: "Un menu de sélection des catégories", emoji: "📋", default: config.type === "select" }
         )
     )
   )
@@ -220,12 +210,36 @@ export function buildTicketsPayload(
         .setChannelTypes(ChannelType.GuildText)
     )
   )
-  container.addSeparatorComponents((s) => s.setSpacing(1))
+  container.addActionRowComponents((row) =>
+    row.setComponents(
+      new ButtonBuilder()
+        .setCustomId("tk_role_clear")
+        .setLabel("Retirer le rôle requis")
+        .setEmoji(emoji("disable"))
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(config.requiredRoleIds.length === 0),
+      new ButtonBuilder()
+        .setCustomId("tk_blacklist_clear")
+        .setLabel("Vider la blacklist")
+        .setEmoji(emoji("disable"))
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(config.blacklistRoleIds.length === 0),
+      new ButtonBuilder()
+        .setCustomId("tk_logs_clear")
+        .setLabel("Retirer les logs")
+        .setEmoji(emoji("disable"))
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(!config.logsChannelId)
+    )
+  )
+  container.addSeparatorComponents((s) => s.setDivider(true))
   container.addTextDisplayComponents((t) =>
     t.setContent(
-      `**Boutons affichés dans les tickets**\n> Claim/Fermer sont toujours présents. Choisissez les boutons additionnels :\n> ${TICKET_BUTTON_KEYS.map(
-        (key) => `\`${TICKET_BUTTON_LABELS[key]}\` : ${config.enabledButtons.includes(key) ? tag("enable") : tag("disable")}`
-      ).join(" · ")}`
+      uiLines(
+        uiSection("cog", "Boutons dans les tickets"),
+        TICKET_BUTTON_KEYS.map((key) => `${config.enabledButtons.includes(key) ? tag("enable") : tag("disable")} ${TICKET_BUTTON_LABELS[key]}`).join(" · "),
+        uiHint("Claim et Fermer sont toujours présents")
+      )
     )
   )
   container.addActionRowComponents((row) =>
@@ -244,54 +258,24 @@ export function buildTicketsPayload(
         )
     )
   )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addActionRowComponents((row) =>
-    row.setComponents(
-      new ButtonBuilder()
-        .setCustomId("tk_role_clear")
-        .setLabel("Retirer le rôle requis")
-        .setEmoji(emoji("disable"))
-        .setStyle(ButtonStyle.Danger)
-        .setDisabled(config.requiredRoleIds.length === 0),
-      new ButtonBuilder()
-        .setCustomId("tk_blacklist_clear")
-        .setLabel("Vider la blacklist")
-        .setEmoji(emoji("disable"))
-        .setStyle(ButtonStyle.Danger)
-        .setDisabled(config.blacklistRoleIds.length === 0),
-      new ButtonBuilder()
-        .setCustomId("tk_logs_clear")
-        .setLabel("Retirer les logs")
-        .setEmoji(emoji("disable"))
-        .setStyle(ButtonStyle.Danger)
-        .setDisabled(!config.logsChannelId)
-    )
-  )
 
   const categorySelectRow =
     new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(buildCategorySelect(guild, config))
 
   const manageRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder().setCustomId("tk_embed").setLabel("Modifier l'embed d'envoi").setEmoji(emoji("pen")).setStyle(ButtonStyle.Primary),
-    new ButtonBuilder().setCustomId("tk_cat_add").setLabel("Ajouter une catégorie").setEmoji(emoji("enable")).setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId("tk_send").setLabel("Envoyer le panel").setEmoji(emoji("check")).setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId("tk_embed").setLabel("Embed d'envoi").setEmoji(emoji("pen")).setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId("tk_cat_add").setLabel("Catégorie").setEmoji(appEmojiComponent("add")).setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
       .setCustomId("tk_cat_remove")
-      .setLabel("Supprimer une catégorie")
+      .setLabel("Supprimer")
       .setEmoji(emoji("disable"))
       .setStyle(ButtonStyle.Secondary)
       .setDisabled(config.categories.length === 0),
-    new ButtonBuilder().setCustomId("tk_review_open").setLabel("Avis ticket").setEmoji(emoji("notes")).setStyle(ButtonStyle.Secondary)
+    new ButtonBuilder().setCustomId("tk_review_open").setLabel("Avis").setEmoji(emoji("notes")).setStyle(ButtonStyle.Secondary)
   )
 
-  const sendRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder()
-      .setCustomId("tk_send")
-      .setLabel("Envoyer le panel")
-      .setEmoji(emoji("check"))
-      .setStyle(ButtonStyle.Success)
-  )
-
-  return [container, categorySelectRow, manageRow, sendRow]
+  return [container, categorySelectRow, manageRow]
 }
 
 function buildCategorySelect(guild: Guild, config: TicketsConfig): StringSelectMenuBuilder {
@@ -317,27 +301,17 @@ function buildCategorySelect(guild: Guild, config: TicketsConfig): StringSelectM
 export function buildReviewPayload(config: TicketsConfig): Array<
   ActionRowBuilder<ButtonBuilder | StringSelectMenuBuilder | ChannelSelectMenuBuilder> | ContainerBuilder
 > {
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(`# ${tag("notes")} 〃 Avis ticket`))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
+  const container = new ContainerBuilder().setAccentColor(stateAccent(config.reviewEnabled))
+  addToggleHeader(container, {
+    emoji: "file",
+    title: "Avis ticket",
+    subtitle: "Un avis est demandé au membre à la fermeture, puis publié dans un salon",
+    enabled: config.reviewEnabled,
+    customId: "tk_review_toggle",
+    extra: [uiField(null, "Barème", uiCode(`${config.reviewScale} étoiles`))],
+  })
   container.addTextDisplayComponents((t) =>
-    t.setContent(
-      `> *Demandez un avis au membre à la fermeture de son ticket, puis publiez-le dans un salon.*\n\n` +
-        `> **État :** ${onOff(config.reviewEnabled)}\n` +
-        `> ${tag("channel")} **Salon des avis :** ${channelMention(config.reviewChannelId)}\n` +
-        `> **Barème :** \`${config.reviewScale}\` étoiles`
-    )
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Demande d'avis**\n> À la fermeture : ${onOff(config.reviewEnabled)}`))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("tk_review_toggle")
-          .setEmoji(config.reviewEnabled ? emoji("disable") : emoji("enable"))
-          .setStyle(config.reviewEnabled ? ButtonStyle.Success : ButtonStyle.Danger)
-      )
+    t.setContent(uiLines(uiSection("pin", "Salon des avis"), uiField(null, "Actuel", uiChannel(config.reviewChannelId))))
   )
   container.addActionRowComponents((row) =>
     row.setComponents(
@@ -348,6 +322,9 @@ export function buildReviewPayload(config: TicketsConfig): Array<
         .setChannelTypes(ChannelType.GuildText)
     )
   )
+  addClearRow(container, "Retirer le salon des avis", "tk_review_channel_clear", !config.reviewChannelId)
+  container.addSeparatorComponents((s) => s.setDivider(true))
+  container.addTextDisplayComponents((t) => t.setContent(uiSection("cog", "Barème de notation")))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new StringSelectMenuBuilder()
@@ -360,20 +337,9 @@ export function buildReviewPayload(config: TicketsConfig): Array<
         )
     )
   )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addActionRowComponents((row) =>
-    row.setComponents(
-      new ButtonBuilder()
-        .setCustomId("tk_review_channel_clear")
-        .setLabel("Retirer le salon")
-        .setEmoji(emoji("disable"))
-        .setStyle(ButtonStyle.Danger)
-        .setDisabled(!config.reviewChannelId)
-    )
-  )
 
   const backRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder().setCustomId("tk_review_back").setLabel("Retour").setEmoji(emoji("disable")).setStyle(ButtonStyle.Secondary)
+    new ButtonBuilder().setCustomId("tk_review_back").setLabel("Retour").setEmoji(appEmojiComponent("file")).setStyle(ButtonStyle.Secondary)
   )
 
   return [container, backRow]
@@ -528,21 +494,15 @@ function embedFromModal(
 export function buildCategoryPayload(draft: CategoryDraft): Array<ActionRowBuilder<ButtonBuilder | ChannelSelectMenuBuilder | RoleSelectMenuBuilder> | ContainerBuilder> {
   const data = draft.data
   const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) =>
-    t.setContent(`# ${tag("pen")} 〃 ${draft.editingId ? "Modifier la catégorie" : "Nouvelle catégorie"}`)
+  addHeader(
+    container,
+    "settings",
+    draft.editingId ? "Modifier la catégorie" : "Nouvelle catégorie",
+    "Les changements sont appliqués après « Enregistrer »"
   )
-  container.addSeparatorComponents((s) => s.setSpacing(1))
   container.addTextDisplayComponents((t) =>
-    t.setContent(
-      `> ${tag("channel")} **Catégorie Discord :** ${channelMention(data.categoryId)}\n` +
-        `> **Emoji :** ${data.emoji}\n` +
-        `> **Nom du salon :** \`${previewText(data.channelNamePattern || "{ticketNumber}", 60)}\`\n` +
-        `> **Embed d'ouverture :** ${previewText(data.openEmbed.title || data.openEmbed.description, 60)}\n` +
-        `> **Rôles staff / accès :** ${roleList(data.staffRoleIds)}\n` +
-        `> **Rôles mentionnés :** ${roleList(data.mentionRoleIds)}`
-    )
+    t.setContent(uiLines(uiSection("pin", "Emplacement"), uiField(null, "Catégorie Discord", uiChannel(data.categoryId))))
   )
-  container.addSeparatorComponents((s) => s.setDivider(true))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new ChannelSelectMenuBuilder()
@@ -552,24 +512,21 @@ export function buildCategoryPayload(draft: CategoryDraft): Array<ActionRowBuild
         .setChannelTypes(ChannelType.GuildCategory)
     )
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Emoji**\n> ${data.emoji} *(unicode uniquement)*`))
-      .setButtonAccessory((btn) => btn.setCustomId("tk_cat_emoji").setEmoji(emoji("pen")).setStyle(ButtonStyle.Secondary))
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Nom du salon**\n> \`${previewText(data.channelNamePattern || "{ticketNumber}", 60)}\``))
-      .setButtonAccessory((btn) => btn.setCustomId("tk_cat_name").setEmoji(emoji("pen")).setStyle(ButtonStyle.Secondary))
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) =>
-        t.setContent(`**Embed d'ouverture**\n> ${previewText(data.openEmbed.title || data.openEmbed.description, 60)}`)
-      )
-      .setButtonAccessory((btn) => btn.setCustomId("tk_cat_embed").setEmoji(emoji("pen")).setStyle(ButtonStyle.Secondary))
-  )
   container.addSeparatorComponents((s) => s.setDivider(true))
+  container.addTextDisplayComponents((t) => t.setContent(uiSection("cog", "Apparence")))
+  addEditRow(container, uiLines(uiField(null, "Emoji", data.emoji), uiHint("Unicode uniquement")), "tk_cat_emoji")
+  addEditRow(container, uiField(null, "Nom du salon", uiCode(previewText(data.channelNamePattern || "{ticketNumber}", 60))), "tk_cat_name")
+  addEditRow(container, uiField(null, "Embed d'ouverture", previewText(data.openEmbed.title || data.openEmbed.description, 60)), "tk_cat_embed")
+  container.addSeparatorComponents((s) => s.setDivider(true))
+  container.addTextDisplayComponents((t) =>
+    t.setContent(
+      uiLines(
+        uiSection("people", "Rôles"),
+        uiField(null, "Staff / accès", uiRoles(data.staffRoleIds)),
+        uiField(null, "Mentionnés à l'ouverture", uiRoles(data.mentionRoleIds))
+      )
+    )
+  )
   container.addActionRowComponents((row) =>
     row.setComponents(
       new RoleSelectMenuBuilder()
@@ -588,26 +545,25 @@ export function buildCategoryPayload(draft: CategoryDraft): Array<ActionRowBuild
         .setMaxValues(10)
     )
   )
-  container.addSeparatorComponents((s) => s.setDivider(true))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new ButtonBuilder()
         .setCustomId("tk_cat_channel_clear")
         .setLabel("Retirer la catégorie")
         .setEmoji(emoji("disable"))
-        .setStyle(ButtonStyle.Danger)
+        .setStyle(ButtonStyle.Secondary)
         .setDisabled(!data.categoryId),
       new ButtonBuilder()
         .setCustomId("tk_cat_staff_clear")
-        .setLabel("Retirer les rôles staff")
+        .setLabel("Retirer le staff")
         .setEmoji(emoji("disable"))
-        .setStyle(ButtonStyle.Danger)
+        .setStyle(ButtonStyle.Secondary)
         .setDisabled(data.staffRoleIds.length === 0),
       new ButtonBuilder()
         .setCustomId("tk_cat_mention_clear")
         .setLabel("Retirer les mentions")
         .setEmoji(emoji("disable"))
-        .setStyle(ButtonStyle.Danger)
+        .setStyle(ButtonStyle.Secondary)
         .setDisabled(data.mentionRoleIds.length === 0)
     )
   )
