@@ -1,7 +1,5 @@
 import {
   ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
   ChannelSelectMenuBuilder,
   ChannelType,
   ContainerBuilder,
@@ -17,9 +15,21 @@ import {
   type MessageComponentInteraction,
 } from "discord.js"
 import { colors } from "../../config.js"
-import { appEmojiComponent, appEmojiHeading, type AppEmojiName } from "../appEmojis.js"
+import { appEmojiHeading, type AppEmojiName } from "../appEmojis.js"
 import formatTime from "../formatTime.js"
-import { stateAccent, uiChannel, uiCode, uiField, uiHeader, uiHint, uiLines, uiRole, uiSection, uiStatus, uiYesNo } from "../ui.js"
+import {
+  addClearRow,
+  addEditRow,
+  addToggleHeader,
+  addToggleRow,
+  stateAccent,
+  uiChannel,
+  uiCode,
+  uiField,
+  uiLines,
+  uiRole,
+  uiSection,
+} from "../ui.js"
 import parseTime from "../parseTime.js"
 import { handleChallengeInteraction } from "./engine.js"
 import { getConfig, updateConfig, type CaptchaConfig } from "./schema.js"
@@ -35,14 +45,6 @@ function compactDuration(ms: number): string {
   if (ms % 60_000 === 0) return `${ms / 60_000}m`
   if (ms % 1000 === 0) return `${ms / 1000}s`
   return `${ms}ms`
-}
-
-function toggleButton(btn: ButtonBuilder, customId: string, enabled: boolean): ButtonBuilder {
-  return btn
-    .setCustomId(customId)
-    .setLabel(enabled ? "Activé" : "Désactivé")
-    .setEmoji(appEmojiComponent(enabled ? "check" : "cancel"))
-    .setStyle(enabled ? ButtonStyle.Success : ButtonStyle.Secondary)
 }
 
 export function buildCaptchaEmbed(
@@ -74,33 +76,15 @@ async function requireManageGuild(interaction: Interaction): Promise<boolean> {
 
 export function buildCaptchaContainer(_client: Client, _guild: Guild, config: CaptchaConfig): ContainerBuilder[] {
   const container = new ContainerBuilder().setAccentColor(stateAccent(config.enabled))
-  container.addSectionComponents((section) =>
-    section
-      .addTextDisplayComponents((t) =>
-        t.setContent(
-          uiLines(
-            uiHeader("check", "Captcha", "Vérification des nouveaux membres par code"),
-            "",
-            uiField(null, "État", uiStatus(config.enabled))
-          )
-        )
-      )
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId("cp_toggle")
-          .setLabel(config.enabled ? "Désactiver" : "Activer")
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.enabled ? ButtonStyle.Danger : ButtonStyle.Success)
-      )
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
+  addToggleHeader(container, {
+    emoji: "check",
+    title: "Captcha",
+    subtitle: "Vérification des nouveaux membres par code",
+    enabled: config.enabled,
+    customId: "cp_toggle",
+  })
   container.addTextDisplayComponents((t) =>
-    t.setContent(
-      uiLines(
-        uiSection("file", "Salon de vérification"),
-        uiField(null, "Actuel", uiChannel(config.channelId))
-      )
-    )
+    t.setContent(uiLines(uiSection("file", "Salon de vérification"), uiField(null, "Actuel", uiChannel(config.channelId))))
   )
   container.addActionRowComponents((row) =>
     row.setComponents(
@@ -111,13 +95,7 @@ export function buildCaptchaContainer(_client: Client, _guild: Guild, config: Ca
         .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
     )
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(uiHint("Retirer le salon configuré")))
-      .setButtonAccessory((btn) =>
-        btn.setCustomId("cp_channel_clear").setEmoji(appEmojiComponent("cancel")).setStyle(ButtonStyle.Secondary).setDisabled(!config.channelId)
-      )
-  )
+  addClearRow(container, "Retirer le salon configuré", "cp_channel_clear", !config.channelId)
   container.addSeparatorComponents((s) => s.setDivider(true))
   container.addTextDisplayComponents((t) =>
     t.setContent(uiLines(uiSection("people", "Rôle vérifié"), uiField(null, "Actuel", uiRole(config.roleId))))
@@ -125,48 +103,24 @@ export function buildCaptchaContainer(_client: Client, _guild: Guild, config: Ca
   container.addActionRowComponents((row) =>
     row.setComponents(new RoleSelectMenuBuilder().setCustomId("cp_role").setPlaceholder("Choisir le rôle...").setMaxValues(1))
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(uiHint("Retirer le rôle configuré")))
-      .setButtonAccessory((btn) =>
-        btn.setCustomId("cp_role_clear").setEmoji(appEmojiComponent("cancel")).setStyle(ButtonStyle.Secondary).setDisabled(!config.roleId)
-      )
-  )
+  addClearRow(container, "Retirer le rôle configuré", "cp_role_clear", !config.roleId)
   container.addSeparatorComponents((s) => s.setDivider(true))
   container.addTextDisplayComponents((t) => t.setContent(uiSection("cog", "Règles")))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(uiField(null, "Délai", uiCode(formatTime(config.timeout)))))
-      .setButtonAccessory((btn) => btn.setCustomId("cp_timeout").setLabel("Modifier").setStyle(ButtonStyle.Secondary))
+  addEditRow(container, uiField(null, "Délai", uiCode(formatTime(config.timeout))), "cp_timeout")
+  addEditRow(container, uiField(null, "Essais", uiCode(config.maxAttempts)), "cp_attempts")
+  addToggleRow(
+    container,
+    "Expulsion en cas d'échec",
+    config.kickOnFail,
+    "cp_kick",
+    config.kickOnFail ? "Le membre est expulsé après le dernier essai" : "Le membre reste sans le rôle"
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(uiField(null, "Essais", uiCode(config.maxAttempts))))
-      .setButtonAccessory((btn) => btn.setCustomId("cp_attempts").setLabel("Modifier").setStyle(ButtonStyle.Secondary))
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) =>
-        t.setContent(
-          uiLines(
-            uiField(null, "Expulsion en cas d'échec", uiYesNo(config.kickOnFail)),
-            uiHint(config.kickOnFail ? "Le membre est expulsé après le dernier essai" : "Le membre reste sans le rôle")
-          )
-        )
-      )
-      .setButtonAccessory((btn) => toggleButton(btn, "cp_kick", config.kickOnFail))
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) =>
-        t.setContent(
-          uiLines(
-            uiField(null, "Ignorer les bots", uiYesNo(config.ignoreBots)),
-            uiHint(config.ignoreBots ? "Les bots ne déclenchent pas le captcha" : "Les bots déclenchent aussi le captcha")
-          )
-        )
-      )
-      .setButtonAccessory((btn) => toggleButton(btn, "cp_bots", config.ignoreBots))
+  addToggleRow(
+    container,
+    "Ignorer les bots",
+    config.ignoreBots,
+    "cp_bots",
+    config.ignoreBots ? "Les bots ne déclenchent pas le captcha" : "Les bots déclenchent aussi le captcha"
   )
   return [container]
 }
