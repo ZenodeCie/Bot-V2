@@ -4,6 +4,7 @@ import {
   ApplicationCommandOptionType,
   EmbedBuilder,
   StringSelectMenuBuilder,
+  type PermissionsBitField,
 } from "discord.js"
 import type { Command } from "../../types.js"
 import { colors } from "../../config.js"
@@ -17,6 +18,7 @@ import {
 import { uiCode, uiField, uiHeader, uiHint, uiLines, uiSection } from "../../utils/ui.js"
 
 const HOME_VALUE = "__home__"
+const MAX_SEARCH_RESULTS = 15
 const SELECT_ID = "help-category"
 
 const CATEGORY_EMOJIS: Record<string, AppEmojiName> = {
@@ -117,12 +119,24 @@ function buildHomeEmbed(client: Client, author: User): EmbedBuilder {
     .setColor(colors.prime ?? "#5865f2")
 }
 
-function buildCategoryEmbed(client: Client, category: string): EmbedBuilder {
+/** Vrai si l'utilisateur possède toutes les permissions requises par la commande. */
+function canUse(command: Command, perms: Readonly<PermissionsBitField> | null | undefined): boolean {
+  if (!command.permissions.length) return true
+  return Boolean(perms?.has(command.permissions))
+}
+
+function commandLine(client: Client, c: Command, perms?: Readonly<PermissionsBitField> | null): string {
+  const lock = canUse(c, perms) ? "" : " 🔒"
+  return uiLines(`> ${uiCode(`${client.prefix}${c.name}`)}${lock} — ${c.description}`, c.aliases.length > 0 && uiHint(`Alias : ${c.aliases.join(", ")}`))
+}
+
+function buildCategoryEmbed(client: Client, category: string, perms?: Readonly<PermissionsBitField> | null): EmbedBuilder {
   const commands = [...client.commands.values()].filter((c) => c.category === category)
 
-  const list = commands
-    .map((c) => uiLines(`> ${uiCode(`${client.prefix}${c.name}`)} — ${c.description}`, c.aliases.length > 0 && uiHint(`Alias : ${c.aliases.join(", ")}`)))
-    .join("\n")
+  const list = uiLines(
+    commands.map((c) => commandLine(client, c, perms)).join("\n"),
+    commands.some((c) => !canUse(c, perms)) && `\n${uiHint("🔒 = permission requise que vous n'avez pas")}`
+  )
 
   return new EmbedBuilder()
     .setTitle(" ")
@@ -194,7 +208,7 @@ export async function handleInteraction(_client: Client, _interaction: Interacti
   }
 
   const value = _interaction.values[0]
-  const embed = value === HOME_VALUE ? buildHomeEmbed(_client, _interaction.user) : buildCategoryEmbed(_client, value)
+  const embed = value === HOME_VALUE ? buildHomeEmbed(_client, _interaction.user) : buildCategoryEmbed(_client, value, _interaction.memberPermissions)
   await _interaction.update({ embeds: [embed] })
   return true
 }
@@ -205,9 +219,9 @@ export default {
   category: "utils",
   aliases: ["h", "aide"],
   permissions: [],
-  usage: "[commande|alias]",
+  usage: "[commande|alias|mot-clé]",
   slash: [
-    { name: "commande", description: "Nom ou alias d'une commande", type: ApplicationCommandOptionType.String, required: false },
+    { name: "commande", description: "Nom, alias ou mot-clé à rechercher", type: ApplicationCommandOptionType.String, required: false },
   ],
   handleInteraction,
   async execute(_client: Client, _message: Message, _args: string[]) {
@@ -220,8 +234,30 @@ export default {
         _client.commands.find((c) => c.aliases.includes(query))
 
       if (!command) {
+        const terms = _args.join(" ").toLowerCase()
+        const matches = [..._client.commands.values()].filter(
+          (c) => c.name.includes(terms) || c.aliases.some((a) => a.includes(terms)) || c.description.toLowerCase().includes(terms)
+        )
+        if (matches.length === 0) {
+          return _message.reply({
+            embeds: [buildErrorEmbed("404 Not Found", `> *Aucune commande ne correspond à \`${terms}\`.*`)],
+          })
+        }
+        const shown = matches.slice(0, MAX_SEARCH_RESULTS)
         return _message.reply({
-          embeds: [buildErrorEmbed("404 Not Found", `> *Aucune commande nommée \`${query}\`.*`)],
+          embeds: [
+            new EmbedBuilder()
+              .setTitle(" ")
+              .setDescription(
+                uiLines(
+                  uiHeader("pin", "Recherche", `${matches.length} résultat${matches.length > 1 ? "s" : ""} pour « ${terms.slice(0, 50)} »`),
+                  "",
+                  shown.map((c) => commandLine(_client, c, _message.member?.permissions)).join("\n"),
+                  matches.length > shown.length && uiHint(`… et ${matches.length - shown.length} autres, affinez la recherche`)
+                )
+              )
+              .setColor(colors.prime ?? "#5865f2"),
+          ],
         })
       }
       return _message.reply({ embeds: [buildCommandEmbed(_client, command)] })
