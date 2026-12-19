@@ -8,7 +8,8 @@ import {
   type GuildTextBasedChannel,
   type Interaction,
 } from "discord.js"
-import { appEmojiHeading, appEmojiOrFallback, appEmojiText } from "../appEmojis.js"
+import { appEmojiOrFallback } from "../appEmojis.js"
+import { UI_ACCENT, uiCode, uiField, uiHeader, uiHint, uiLines } from "../ui.js"
 import { noticePayload } from "./notice.js"
 import {
   Giveaway,
@@ -71,45 +72,43 @@ export function pickWinners(participantIds: string[], count: number): string[] {
 }
 
 export function buildGiveawayComponents(giveaway: GiveawayRecord): ContainerBuilder[] {
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
   const ended = giveaway.ended || giveaway.cancelled
   const participantCount = giveaway.participants.length
+  const accent = giveaway.cancelled ? UI_ACCENT.off : giveaway.ended ? UI_ACCENT.warning : UI_ACCENT.on
+  const container = new ContainerBuilder().setAccentColor(accent)
 
+  const header = giveaway.cancelled
+    ? uiHeader("cancel", "Giveaway annulé", "Ce tirage n'aura pas lieu")
+    : giveaway.ended
+      ? uiHeader("check", "Giveaway terminé", "Félicitations aux gagnants !")
+      : uiHeader("add", "Giveaway", "Cliquez sur « Participer » pour tenter votre chance")
+
+  let status: string
   if (giveaway.cancelled) {
-    container.addTextDisplayComponents((t) => t.setContent(appEmojiHeading("cancel", "Giveaway annulé")))
+    status = uiField(null, "Statut", "*Annulé*")
   } else if (giveaway.ended) {
-    container.addTextDisplayComponents((t) => t.setContent(appEmojiHeading("check", "Giveaway terminé")))
-  } else {
-    container.addTextDisplayComponents((t) => t.setContent(appEmojiHeading("add", "Giveaway")))
-  }
-
-  container.addSeparatorComponents((s) => s.setSpacing(1))
-
-  const lines = [
-    `> ***Prix :** ${giveaway.prize}*`,
-    `> ${appEmojiText("people")} ***Gagnants :** \`${giveaway.winnerCount}\`*`,
-    `> ${appEmojiText("people")} ***Hôte :** <@${giveaway.hostId}>*`,
-  ]
-  if (giveaway.requiredRoleId) {
-    lines.push(`> ${appEmojiText("people")} ***Rôle requis :** <@&${giveaway.requiredRoleId}>*`)
-  }
-  if (giveaway.cancelled) {
-    lines.push(`> ${appEmojiText("cancel")} ***Statut :** Annulé*`)
-  } else if (giveaway.ended) {
-    lines.push(
+    status =
       giveaway.winners.length > 0
-        ? `> ${appEmojiText("add")} ***Gagnant${giveaway.winners.length > 1 ? "s" : ""} :** ${mentionUsers(giveaway.winners)}*`
-        : `> ${appEmojiText("cancel")} ***Gagnants :** Aucun participant*`
-    )
-    lines.push(`> ${appEmojiText("people")} ***Participants :** \`${participantCount}\`*`)
+        ? uiField("add", `Gagnant${giveaway.winners.length > 1 ? "s" : ""}`, mentionUsers(giveaway.winners))
+        : uiField(null, "Gagnants", "*Aucun participant*")
   } else {
-    lines.push(
-      `> ${appEmojiText("loop")} ***Fin :** <t:${unix(giveaway.endsAt)}:F> (<t:${unix(giveaway.endsAt)}:R>)*`
-    )
-    lines.push(`> ${appEmojiText("people")} ***Participants :** \`${participantCount}\`*`)
+    status = uiField("loop", "Fin", `<t:${unix(giveaway.endsAt)}:R> · <t:${unix(giveaway.endsAt)}:f>`)
   }
 
-  container.addTextDisplayComponents((t) => t.setContent(lines.join("\n")))
+  container.addTextDisplayComponents((t) =>
+    t.setContent(
+      uiLines(
+        header,
+        "",
+        `## ${giveaway.prize}`,
+        status,
+        uiField(null, "Gagnants", uiCode(giveaway.winnerCount)),
+        uiField(null, "Participants", uiCode(participantCount)),
+        giveaway.requiredRoleId && uiField(null, "Rôle requis", `<@&${giveaway.requiredRoleId}>`),
+        uiHint(`Organisé par <@${giveaway.hostId}>`)
+      )
+    )
+  )
   container.addSeparatorComponents((s) => s.setDivider(true))
   container.addActionRowComponents((row) =>
     row.setComponents(
