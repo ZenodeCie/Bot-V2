@@ -13,9 +13,9 @@ import {
 } from "discord.js"
 import { botRuntime } from "../../config.js"
 import { resolveSupportUrl } from "../../../shared/botConfig.js"
-import { appEmojiText } from "../appEmojis.js"
 import { buildNoticeContainer, COMPONENTS_V2_FLAGS } from "../giveaway/notice.js"
 import { buildMainHubContainer } from "./hub.js"
+import { uiHint, uiLines, uiQuote, uiSection } from "../ui.js"
 
 const MODULE_LABELS: Record<string, string> = {
   Base: "Base",
@@ -45,24 +45,25 @@ function enabledModuleList(client: Client): string {
 
 function buildOnboardingBody(client: Client, guild: Guild, forOwner: boolean): string {
   const botName = client.user?.username ?? botRuntime.name
-  const lines = [
-    `> *Merci d'avoir ajouté **${botName}** sur **${guild.name}** !*`,
+  return uiLines(
+    uiHint(`Merci d'avoir ajouté ${botName} sur ${guild.name} !`),
     "",
-    `> ${appEmojiText("settings")} **Configuration**`,
-    forOwner
-      ? "> *Utilisez `/config` dans votre serveur pour configurer tous les modules.*"
-      : "> *Un administrateur peut utiliser `/config` pour configurer tous les modules.*",
+    uiSection("settings", "Configuration"),
+    uiQuote(
+      forOwner
+        ? "Utilisez `/config` dans votre serveur pour configurer tous les modules."
+        : "Un administrateur peut utiliser `/config` pour configurer tous les modules."
+    ),
     "",
-    `> ${appEmojiText("cog")} **Modules activés**`,
+    uiSection("cog", "Modules activés"),
     `> ${enabledModuleList(client)}`,
     "",
-    `> ${appEmojiText("check")} **Premiers pas**`,
-    "> 1. Vérifiez que le bot a les permissions **Gérer le serveur** et **Voir les salons**",
-    "> 2. Lancez `/config` et configurez les modules dont vous avez besoin",
-    "> 3. Activez les **logs** et le **captcha** si vous souhaitez sécuriser le serveur",
-    "> 4. Consultez `/help` pour découvrir toutes les commandes disponibles",
-  ]
-  return lines.join("\n")
+    uiSection("check", "Premiers pas"),
+    "> `1` Donnez au bot les permissions **Gérer le serveur** et **Voir les salons**",
+    "> `2` Lancez `/config` et configurez les modules dont vous avez besoin",
+    "> `3` Activez les **logs** et le **captcha** pour sécuriser le serveur",
+    "> `4` Découvrez toutes les commandes avec `/help`"
+  )
 }
 
 function buildSupportRow(): ActionRowBuilder<ButtonBuilder>[] {
@@ -72,7 +73,7 @@ function buildSupportRow(): ActionRowBuilder<ButtonBuilder>[] {
       .setStyle(ButtonStyle.Link)
       .setEmoji({ name: "💬" })
       .setURL(resolveSupportUrl(botRuntime.raw)),
-  new ButtonBuilder()
+    new ButtonBuilder()
       .setLabel("GitHub")
       .setStyle(ButtonStyle.Link)
       .setEmoji({ name: "📦" })
