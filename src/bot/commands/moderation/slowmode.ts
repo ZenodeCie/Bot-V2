@@ -3,7 +3,7 @@ import { ApplicationCommandOptionType } from "discord.js"
 import parseTime from "../../utils/parseTime.js"
 import { extractReason, logCommandUse, replyError, requireGuild } from "../../utils/moderation/helpers.js"
 import { createCase, logModCase } from "../../utils/moderation/cases.js"
-import { appEmojiHeading } from "../../utils/appEmojis.js"
+import { uiCode, uiField, uiHeader, uiLines } from "../../utils/ui.js"
 
 const MAX_SLOWMODE_SECONDS = 21_600
 
@@ -63,12 +63,14 @@ export default {
         embeds: [
           {
             title: " ",
-            description:
-              `${appEmojiHeading("cog", "Slowmode modifié")}\n` +
-              `> ***Salon :** <#${channel.id}>*\n` +
-              `> ***Ancien :** ${oldSlowmode > 0 ? `${oldSlowmode}s` : "Désactivé"} → **Nouveau :** ${seconds > 0 ? `${seconds}s` : "Désactivé"}*\n` +
-              `> ***Raison :** ${reason}*\n` +
-              `> ***Case :** ${c.caseIdFormatted}*`,
+            description: uiLines(
+              uiHeader("cog", "Slowmode modifié"),
+              "",
+              uiField(null, "Salon", `<#${channel.id}>`),
+              uiField(null, "Ancien", `${oldSlowmode > 0 ? `${oldSlowmode}s` : "Désactivé"} → **Nouveau :** ${seconds > 0 ? `${seconds}s` : "Désactivé"}`),
+              uiField(null, "Raison", reason),
+              uiField(null, "Case", uiCode(c.caseIdFormatted))
+            ),
             color: 0x2ecc71,
           },
         ],
