@@ -121,3 +121,22 @@ export async function handleMessageXp(_client: Client, message: Message): Promis
   await applyRewardRoles(member, config, level)
   await sendLevelUp(message, config, stats)
 }
+
+/** Plafond d'XP manuelle (≈ niveau 1000) pour éviter les valeurs absurdes. */
+export const MAX_MANUAL_XP = 1_000_000_000
+
+/**
+ * Fixe l'XP d'un membre (commandes staff) : recalcule le niveau et resynchronise les rôles de récompense.
+ * Retourne l'ancien et le nouvel état.
+ */
+export async function setMemberXp(member: GuildMember, xp: number): Promise<{ before: MemberStats; after: MemberStats }> {
+  const guildId = member.guild.id
+  const current = normalizeStats((await LevelUser.findOne({ guildId, userId: member.id }).lean()) as Record<string, unknown> | null)
+  const before: MemberStats = current ?? { guildId, userId: member.id, xp: 0, level: 0, lastXpAt: 0 }
+  const safeXp = Math.max(0, Math.min(MAX_MANUAL_XP, Math.floor(xp)))
+  const level = levelFromXp(safeXp)
+  await LevelUser.findOneAndUpdate({ guildId, userId: member.id }, { $set: { xp: safeXp, level } }, { upsert: true })
+  const config = await getConfig(guildId)
+  await applyRewardRoles(member, config, level)
+  return { before, after: { ...before, xp: safeXp, level } }
+}
