@@ -15,6 +15,7 @@ import {
   type Interaction,
   type Message,
 } from "discord.js"
+import { UI_ACCENT, uiCode, uiField, uiHeader, uiHint, uiLines, uiQuote, uiSection } from "../../utils/ui.js"
 import formatTime from "../../utils/formatTime.js"
 import parseTime from "../../utils/parseTime.js"
 import {
@@ -31,7 +32,6 @@ import { formatDate, logCommandUse, replyError, requireGuild, resolveTarget } fr
 import { getUserNote, setUserNote } from "../../utils/moderation/notes.js"
 import { ACTION_EMOJIS, ACTION_LABELS, ModCase, STATUS_LABELS, type ModCaseDoc } from "../../utils/moderation/schema.js"
 import {
-  appEmojiHeading,
   appEmojiOrFallback,
   appEmojiText,
   type AppEmojiName,
@@ -85,14 +85,13 @@ const cardRefs = new Map<string, CardRef>()
 
 function buildSanctionLines(cases: ModCaseDoc[]): string {
   return cases
-    .map((c) => {
-      const duration = c.duration ? ` • **Durée :** ${formatTime(c.duration)}` : ""
-      return (
-        `> **${c.caseIdFormatted}** — ${appEmojiText(ACTION_EMOJIS[c.action])} **${ACTION_LABELS[c.action]}** — \`${STATUS_LABELS[c.status]}\`${duration}\n` +
-        `> ***Raison :** ${c.reason}*\n` +
-        `> ***Modérateur :** ${c.moderatorUsername} • ${formatDate(c.startedAt)} (<t:${Math.floor(c.startedAt / 1000)}:R>)*`
+    .map((c) =>
+      uiLines(
+        `> ${appEmojiText(ACTION_EMOJIS[c.action])} ${uiCode(c.caseIdFormatted)} **${ACTION_LABELS[c.action]}** · ${STATUS_LABELS[c.status]}${c.duration ? ` · ${formatTime(c.duration)}` : ""}`,
+        uiField(null, "Raison", c.reason),
+        uiHint(`Par ${c.moderatorUsername} · ${formatDate(c.startedAt)} · <t:${Math.floor(c.startedAt / 1000)}:R>`)
       )
-    })
+    )
     .join("\n\n")
 }
 
@@ -120,22 +119,25 @@ async function renderCard(
   const joinedTs = member?.joinedTimestamp ? Math.floor(member.joinedTimestamp / 1000) : null
   const createdTs = user ? Math.floor(user.createdTimestamp / 1000) : null
 
-  const description =
-    `# ${appEmojiText("people")} 〃 Fiche de <@${targetId}> ${user?.bot ? appEmojiText("people") : ""}\n\n` +
-    `**Pseudo** : <@${targetId}> (\`${targetId}\`)\n` +
-    `**Surnom** : ${member?.nickname ?? "—"}\n` +
-    `**Statut** : ${statusEmoji} ${status}\n` +
-    `**Rôle principal** : ${member ? (member.roles.highest.id === member.guild.id ? "@everyone" : member.roles.highest.toString()) : "—"}\n\n` +
-    `**Compte créé le** : ${createdTs ? `<t:${createdTs}:F> (<t:${createdTs}:R>)` : "—"}\n` +
-    `**A rejoint le** : ${joinedTs ? `<t:${joinedTs}:F> (<t:${joinedTs}:R>)` : "—"}\n\n` +
-    `## ${appEmojiText("file")} 〃 Note interne\n` +
-    `> ${note ? note.content : "*Aucune note définie.*"}\n` +
-    (note
-      ? `> *${appEmojiText("cog")} 〃 Écrite par **${note.authorName}** • Modifiée par **${note.lastEditorName}** (<t:${Math.floor(note.updatedAt / 1000)}:R>)*`
-      : "") +
-    `\n\n## ${appEmojiText("file")} 〃 Dernières sanctions (${slice.length}/${all.length})\n` +
-    (slice.length ? buildSanctionLines(slice) : "> *Aucune sanction enregistrée.*") +
-    `\n\n> ***Page :** ${safe + 1}/${totalPages}*`
+  const topRole = member ? (member.roles.highest.id === member.guild.id ? "@everyone" : member.roles.highest.toString()) : "—"
+  const description = uiLines(
+    uiHeader("people", "Fiche de modération", `<@${targetId}> · ${user?.username ?? targetId}${user?.bot ? " · BOT" : ""}`),
+    "",
+    uiField(null, "Surnom", member?.nickname ?? "—"),
+    uiField(null, "Statut", `${statusEmoji} ${status}`),
+    uiField(null, "Rôle principal", topRole),
+    uiField(null, "Compte créé", createdTs ? `<t:${createdTs}:d> · <t:${createdTs}:R>` : "—"),
+    uiField(null, "Arrivée", joinedTs ? `<t:${joinedTs}:d> · <t:${joinedTs}:R>` : "*Pas sur le serveur*"),
+    "",
+    uiSection("file", "Note interne"),
+    `> ${note ? note.content : "*Aucune note définie.*"}`,
+    note && uiHint(`Écrite par ${note.authorName} · modifiée par ${note.lastEditorName} <t:${Math.floor(note.updatedAt / 1000)}:R>`),
+    "",
+    uiSection("cancel", `Sanctions ${uiCode(all.length)}`),
+    slice.length ? buildSanctionLines(slice) : uiHint("Aucune sanction enregistrée"),
+    "",
+    uiHint(`Page ${safe + 1}/${totalPages}`)
+  )
 
   const embed = new EmbedBuilder()
     .setTitle(" ")
@@ -152,12 +154,12 @@ async function renderCard(
       .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
       .setCustomId(`modcard_nav_${guildId}_${targetId}_${requesterId}_${safe}_prev`)
-      .setLabel("◀")
+      .setLabel("◀ Précédent")
       .setStyle(ButtonStyle.Secondary)
       .setDisabled(safe <= 0),
     new ButtonBuilder()
       .setCustomId(`modcard_nav_${guildId}_${targetId}_${requesterId}_${safe}_next`)
-      .setLabel("▶")
+      .setLabel("Suivant ▶")
       .setStyle(ButtonStyle.Secondary)
       .setDisabled(safe >= totalPages - 1)
   )
@@ -284,9 +286,12 @@ export default {
       new EmbedBuilder()
         .setTitle(" ")
         .setDescription(
-          `${appEmojiHeading("pin", "Fiche de modération consultée")}\n` +
-            `> ***Utilisateur :** ${target.username} (\`${target.id}\`)*\n` +
-            `> ***Consultée par :** ${_message.author.username} (\`${_message.author.id}\`)*`
+          uiLines(
+            uiHeader("pin", "Fiche de modération consultée"),
+            "",
+            uiField(null, "Utilisateur", `${target.username} (\`${target.id}\`)`),
+            uiField(null, "Consultée par", `${_message.author.username} (\`${_message.author.id}\`)`)
+          )
         )
         .setColor(CARD_COLOR)
     )
@@ -368,10 +373,13 @@ export default {
           new EmbedBuilder()
             .setTitle(" ")
             .setDescription(
-              `# ${appEmojiText("file")} 〃 Note de modération ${note.createdAt === note.updatedAt ? "ajoutée" : "modifiée"}\n` +
-                `> ***Utilisateur :** <@${targetId}> (\`${targetId}\`)*\n` +
-                `> ***Auteur :** ${note.authorName} (\`${note.authorId}\`)*\n` +
-                `> ***Contenu :** ${content}*`
+              uiLines(
+                uiHeader("file", `Note de modération ${note.createdAt === note.updatedAt ? "ajoutée" : "modifiée"}`),
+                "",
+                uiField(null, "Utilisateur", `<@${targetId}> (\`${targetId}\`)`),
+                uiField(null, "Auteur", `${note.authorName} (\`${note.authorId}\`)`),
+                uiField(null, "Contenu", content)
+              )
             )
             .setColor(CARD_COLOR)
         )
@@ -381,8 +389,11 @@ export default {
             {
               title: " ",
               description:
-                `# ${appEmojiText("check")} 〃 Note enregistrée\n` +
-                `> *La note interne de <@${targetId}> a été ${note.createdAt === note.updatedAt ? "ajoutée" : "mise à jour"}.*`,
+                uiLines(
+                  uiHeader("check", "Note enregistrée"),
+                  "",
+                  uiQuote(`La note interne de <@${targetId}> a été ${note.createdAt === note.updatedAt ? "ajoutée" : "mise à jour"}.`)
+                ),
               color: CARD_COLOR,
             },
           ],
@@ -454,13 +465,15 @@ export default {
           embeds: [
             {
               title: " ",
-              description:
-                `${appEmojiHeading("loop", "Confirmation de sanction")}\n` +
-                `> ***Action :** ${CARD_ACTION_LABELS[action]}*\n` +
-                `> ***Utilisateur :** <@${targetId}>*\n` +
-                `> ***Raison :** ${reason}*\n` +
-                `> ***Durée :** ${duration ? formatTime(duration) : "Permanente"}*\n` +
-                `> *Cliquez sur **Confirmer** pour appliquer la sanction.*`,
+              description: uiLines(
+                uiHeader("loop", "Confirmation de sanction"),
+                "",
+                uiField(null, "Action", CARD_ACTION_LABELS[action]),
+                uiField(null, "Utilisateur", `<@${targetId}>`),
+                uiField(null, "Raison", reason),
+                uiField(null, "Durée", duration ? formatTime(duration) : "Permanente"),
+                uiQuote(`Cliquez sur **Confirmer** pour appliquer la sanction.`)
+              ),
               color: CARD_COLOR,
             },
           ],
@@ -499,7 +512,7 @@ async function handlePendingButton(
       embeds: [
         {
           title: " ",
-          description: `${appEmojiHeading("cancel", "Sanction annulée")}\n> *Aucune modification n'a été appliquée.*`,
+          description: uiLines(uiHeader("cancel", "Sanction annulée"), "", uiQuote(`Aucune modification n'a été appliquée.`)),
           color: CARD_COLOR,
         },
       ],
@@ -515,7 +528,7 @@ async function handlePendingButton(
       embeds: [
         {
           title: " ",
-          description: `${appEmojiHeading("cancel", "Erreur")}\n> *Serveur introuvable.*`,
+          description: uiLines(uiHeader("cancel", "Erreur"), "", uiQuote(`Serveur introuvable.`)),
           color: 0xe82c20,
         },
       ],
@@ -539,11 +552,13 @@ async function handlePendingButton(
       embeds: [
         {
           title: " ",
-          description:
-            `${appEmojiHeading("cancel", "Sanction refusée")}\n` +
-            `> ***Action :** ${CARD_ACTION_LABELS[pending.action]}*\n` +
-            `> ***Utilisateur :** <@${pending.targetId}>*\n` +
-            `> *${result.error}*`,
+          description: uiLines(
+            uiHeader("cancel", "Sanction refusée"),
+            "",
+            uiField(null, "Action", CARD_ACTION_LABELS[pending.action]),
+            uiField(null, "Utilisateur", `<@${pending.targetId}>`),
+            uiQuote(`${result.error}`)
+          ),
           color: 0xe82c20,
         },
       ],
@@ -555,14 +570,16 @@ async function handlePendingButton(
       embeds: [
         {
           title: " ",
-          description:
-            `${appEmojiHeading("check", `${CARD_ACTION_LABELS[pending.action]} effectuée`)}\n` +
-            `> ***Utilisateur :** <@${pending.targetId}> (\`${pending.targetId}\`)*\n` +
-            `> ***Raison :** ${pending.reason}*\n` +
-            (pending.duration ? `> ***Durée :** ${formatTime(pending.duration)}*\n` : "") +
-            `> ***Case :** ${c.caseIdFormatted}*` +
-            (result.result.dm.status === "failed" ? `\n> *${appEmojiText("cancel")} DM impossible à envoyer : ${result.result.dm.error}*` : ""),
-          color: CARD_COLOR,
+          description: uiLines(
+            uiHeader("check", `${CARD_ACTION_LABELS[pending.action]} effectuée`),
+            "",
+            uiField(null, "Utilisateur", `<@${pending.targetId}> (\`${pending.targetId}\`)`),
+            uiField(null, "Raison", pending.reason),
+            pending.duration ? uiField(null, "Durée", uiCode(formatTime(pending.duration))) : null,
+            uiField(null, "Case", uiCode(c.caseIdFormatted)),
+            result.result.dm.status === "failed" && uiHint(`${appEmojiText("cancel")} DM impossible à envoyer : ${result.result.dm.error}`)
+          ),
+          color: UI_ACCENT.on,
         },
       ],
       components: [],
