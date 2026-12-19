@@ -3,9 +3,9 @@ import config from "../config.js"
 import buildErrorEmbed from "../utils/errorEmbed.js"
 import { Guild } from "../utils/initData.js"
 import { getBlockingEntry } from "../utils/blacklist/engine.js"
-import { formatMissingPermissions, isOnCooldown, suggestCommand } from "../utils/commandUx.js"
-import { hasCommandAccess, logRestrictedUse } from "../utils/devGuard.js"
-import { uiCode, uiEmbed, uiField, uiHint, uiLines } from "../utils/ui.js"
+import { formatMissingPermissions, isMaintenance, isOnCooldown, maintenanceMessage, suggestCommand } from "../utils/commandUx.js"
+import { hasCommandAccess, isDeveloper, logRestrictedUse } from "../utils/devGuard.js"
+import { UI_ACCENT, uiCode, uiEmbed, uiField, uiHint, uiLines, uiQuote } from "../utils/ui.js"
 
 export default {
   name: "messageCreate",
@@ -72,6 +72,10 @@ export default {
     }
 
     if (isOnCooldown(message.author.id)) return
+
+    if (isMaintenance() && !isDeveloper(message.author.id)) {
+      return message.reply({ embeds: [uiEmbed("loop", "Maintenance", uiLines("", uiQuote(maintenanceMessage())), { color: UI_ACCENT.warning })] })
+    }
 
     if (message.guild) {
       const blacklistEntry = await getBlockingEntry(message.guild.id, message.author.id).catch(() => null)

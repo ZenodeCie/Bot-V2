@@ -4,8 +4,9 @@ import buildErrorEmbed from "../utils/errorEmbed.js"
 import { guardConfigHubInteraction } from "../utils/configHub/access.js"
 import { USER_CONTEXT_COMMANDS, argsFromSlash, asCommandMessage, resolveSlashCommand } from "../utils/slash.js"
 import { getBlockingEntry } from "../utils/blacklist/engine.js"
-import { formatMissingPermissions } from "../utils/commandUx.js"
-import { hasCommandAccess, logRestrictedUse } from "../utils/devGuard.js"
+import { formatMissingPermissions, isMaintenance, maintenanceMessage } from "../utils/commandUx.js"
+import { hasCommandAccess, isDeveloper, logRestrictedUse } from "../utils/devGuard.js"
+import { UI_ACCENT, uiEmbed, uiLines, uiQuote } from "../utils/ui.js"
 
 export default {
   name: "interactionCreate",
@@ -23,6 +24,13 @@ export default {
             flags: MessageFlags.Ephemeral,
           })
         }
+      }
+
+      if (isMaintenance() && !isDeveloper(interaction.user.id)) {
+        return interaction.reply({
+          embeds: [uiEmbed("loop", "Maintenance", uiLines("", uiQuote(maintenanceMessage())), { color: UI_ACCENT.warning })],
+          flags: MessageFlags.Ephemeral,
+        })
       }
 
       if (interaction.guildId) {

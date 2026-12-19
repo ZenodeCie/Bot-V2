@@ -139,6 +139,7 @@ Prérequis en mode alone (variables de la section C du `.env`) :
 - `BOT_TOKEN` → obligatoire.
 - `PREFIX`, `BOT_NAME`, `BOT_STATUS`, `BOT_COLOR`, `MODULES` → optionnels.
 - `OWNER_ID` → IDs Discord des **développeurs** (commandes dev, dont `eval` qui donne accès à la machine). Le propriétaire du bot côté Core (`owner_zenode_id`) n'a accès qu'aux commandes « owner » (`own-config`), jamais à `eval`.
+- `MAINTENANCE=true` (+ `MAINTENANCE_MESSAGE` optionnel) → les commandes répondent un message de maintenance, sauf pour les développeurs.
 - `DISABLE_EVAL=true` → désactive complètement `eval` (recommandé en production). Chaque usage d'une commande restreinte, autorisé ou refusé, est journalisé (`[Security]`), et les secrets (token, clés, URI Mongo) sont masqués dans les sorties.
 - `APPLICATION_EMOJIS` → emojis personnalisés en JSON d'IDs snowflake (`{"cancel":"123…","check":"456…"}`, clés : `cancel`, `add`, `settings`, `power`, `pin`, `people`, `loop`, `file`, `cog`, `check`). Optionnel : sans cette variable, le bot résout automatiquement ses emojis au démarrage — d'abord ses **emojis d'application** Discord, puis le **pack d'emojis d'un serveur** où il est présent (noms identiques aux clés, insensible à la casse). La variable ne sert qu'à forcer/écraser des IDs. Fallback unicode pour les clés introuvables.
 
