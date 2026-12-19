@@ -10,7 +10,8 @@ import {
 } from "../../utils/moderation/helpers.js"
 import { createCase, logModCase, notifyUser, recordDenied, recordFailed, updateCaseDm, type DmResult } from "../../utils/moderation/cases.js"
 import { ACTION_LABELS } from "../../utils/moderation/schema.js"
-import { appEmojiHeading, appEmojiText } from "../../utils/appEmojis.js"
+import { appEmojiText } from "../../utils/appEmojis.js"
+import { uiCode, uiField, uiHeader, uiHint, uiLines, uiQuote } from "../../utils/ui.js"
 
 export default {
   name: "softban",
@@ -79,13 +80,15 @@ export default {
         embeds: [
           {
             title: " ",
-            description:
-              `${appEmojiHeading("cancel", "Softban effectué")}\n` +
-              `> ***Utilisateur :** ${target.username} (\`${target.id}\`)*\n` +
-              `> ***Raison :** ${reason}*\n` +
-              `> *L'utilisateur a été banni, ses 7 derniers jours de messages supprimés, puis immédiatement débanni.*\n` +
-              `> ***Case :** ${c.caseIdFormatted}*` +
-              (dm.status === "failed" ? `\n> *${appEmojiText("cancel")} DM impossible à envoyer : ${dm.error}*` : ""),
+            description: uiLines(
+              uiHeader("cancel", "Softban effectué"),
+              "",
+              uiField(null, "Utilisateur", `${target.username} (\`${target.id}\`)`),
+              uiField(null, "Raison", reason),
+              uiQuote(`L'utilisateur a été banni, ses 7 derniers jours de messages supprimés, puis immédiatement débanni.`),
+              uiField(null, "Case", uiCode(c.caseIdFormatted)),
+              dm.status === "failed" && uiHint(`${appEmojiText("cancel")} DM impossible à envoyer : ${dm.error}`)
+            ),
             color: 0x2ecc71,
           },
         ],
