@@ -3,6 +3,8 @@ import {
   ComponentType,
   Events,
   type APIMessageComponentEmoji,
+  type APIMessageTopLevelComponent,
+  type JSONEncodable,
   type Client,
   type ModalBuilder,
   type ModalSubmitInteraction,
@@ -81,6 +83,16 @@ export function overflowMenu(groups: OverflowGroup[]): RawComponent {
 export function rawActionRow(components: Array<{ toJSON(): unknown }>): RawComponent {
   const json = { type: ComponentType.ActionRow, components: components.map((c) => c.toJSON()) }
   return { toJSON: () => json }
+}
+
+/**
+ * Container (builder) + composants bruts ajoutés à la fin : discord.js n'appelle que `toJSON()`
+ * sur les composants d'un payload, le résultat est donc utilisable partout où un builder l'est.
+ */
+export function containerWithRaw(container: { toJSON(): unknown }, extra: RawComponent[]): JSONEncodable<APIMessageTopLevelComponent> {
+  const json = container.toJSON() as { components: unknown[] }
+  const result = { ...json, components: [...json.components, ...extra.map((c) => c.toJSON())] }
+  return { toJSON: () => result as unknown as APIMessageTopLevelComponent }
 }
 
 /** Interactions issues d'un Menu Action Item, pontées en ButtonInteraction. */
