@@ -13,6 +13,7 @@ import { checkModerationTarget } from "./helpers.js"
 import { addMuteRole } from "./mute.js"
 import { ACTION_LABELS, Warning, formatWarningId, nextWarningId, type ModAction, type ModCaseDoc } from "./schema.js"
 import { registerTempSanction } from "./temp.js"
+import { applyWarnEscalation } from "./warnPolicy.js"
 
 export const CARD_ACTIONS = ["WARN", "KICK", "BAN", "TIMEOUT", "MUTE", "TEMPBAN", "TEMPMUTE"] as const
 export type CardAction = (typeof CARD_ACTIONS)[number]
@@ -142,7 +143,9 @@ export async function applyPunishment(
           caseIdFormatted: c.caseIdFormatted,
           revoked: false,
         })
-        return finish(c)
+        const done = await finish(c)
+        void applyWarnEscalation(client, guild, target).catch((error) => console.error("Warn escalation failed:", error instanceof Error ? error.message : String(error)))
+        return done
       }
 
       case "KICK": {
