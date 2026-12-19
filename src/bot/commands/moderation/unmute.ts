@@ -10,8 +10,7 @@ import {
 } from "../../utils/moderation/helpers.js"
 import { createCase, findActiveCase, logModCase, recordDenied, recordFailed } from "../../utils/moderation/cases.js"
 import { getMuteRole, removeMuteRole } from "../../utils/moderation/mute.js"
-import { ACTION_LABELS } from "../../utils/moderation/schema.js"
-import { appEmojiHeading } from "../../utils/appEmojis.js"
+import { uiCode, uiField, uiHeader, uiLines } from "../../utils/ui.js"
 
 export default {
   name: "unmute",
@@ -72,12 +71,14 @@ export default {
         embeds: [
           {
             title: " ",
-            description:
-              `${appEmojiHeading("check", "Mute retiré")}\n` +
-              `> ***Utilisateur :** ${target.username} (\`${target.id}\`)*\n` +
-              `> ***Raison :** ${reason}*\n` +
-              `> ***Case :** ${c.caseIdFormatted}*` +
-              (previousMute ? `\n> ***Mute d'origine :** ${previousMute.caseIdFormatted} (toujours consultable)*` : ""),
+            description: uiLines(
+              uiHeader("check", "Mute retiré"),
+              "",
+              uiField(null, "Utilisateur", `${target.username} (\`${target.id}\`)`),
+              uiField(null, "Raison", reason),
+              uiField(null, "Case", uiCode(c.caseIdFormatted)),
+              previousMute && uiField(null, "Mute d'origine", `${previousMute.caseIdFormatted} (toujours consultable)`)
+            ),
             color: 0x2ecc71,
           },
         ],
