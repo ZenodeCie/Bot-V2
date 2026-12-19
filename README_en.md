@@ -286,6 +286,7 @@ Discord heartbeat: `data/{bot_id}/runtime.json` (every 5 s). File older than 30 
 | `npm run pm2:stop` | `pm2 stop zenode-vm-host` |
 | `npm run pm2:logs` | `pm2 logs zenode-vm-host` |
 | `npm run migrate:mongo` | Compiles + merges old mongo databases |
+| `npm run doctor` | VM diagnostics (Node, .env, PM2, MongoDB, config permissions) — never prints secrets |
 
 ---
 
