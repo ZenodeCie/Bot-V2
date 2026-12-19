@@ -7,7 +7,7 @@ import {
   resolveChannelIdFromArg,
 } from "../../utils/moderation/helpers.js"
 import { createCase, findActiveCase, logModCase } from "../../utils/moderation/cases.js"
-import { appEmojiHeading } from "../../utils/appEmojis.js"
+import { uiCode, uiField, uiHeader, uiLines } from "../../utils/ui.js"
 import type { OverwriteSnapshot } from "./lock.js"
 
 export default {
@@ -79,13 +79,15 @@ export default {
         embeds: [
           {
             title: " ",
-            description:
-              `${appEmojiHeading("check", "Salon déverrouillé")}\n` +
-              `> ***Salon :** <#${channel.id}>*\n` +
-              `> ***Raison :** ${reason}*\n` +
-              `> ***Permissions restaurées :** ${restored}*\n` +
-              `> ***Verrouillage d'origine :** ${activeLock.caseIdFormatted} (toujours consultable)*\n` +
-              `> ***Case :** ${c.caseIdFormatted}*`,
+            description: uiLines(
+              uiHeader("check", "Salon déverrouillé"),
+              "",
+              uiField(null, "Salon", `<#${channel.id}>`),
+              uiField(null, "Raison", reason),
+              uiField(null, "Permissions restaurées", uiCode(restored)),
+              uiField(null, "Verrouillage d'origine", `${activeLock.caseIdFormatted} (toujours consultable)`),
+              uiField(null, "Case", uiCode(c.caseIdFormatted))
+            ),
             color: 0x2ecc71,
           },
         ],
