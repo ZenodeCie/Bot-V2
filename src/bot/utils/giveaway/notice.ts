@@ -1,6 +1,6 @@
 import { ActionRowBuilder, ButtonBuilder, ContainerBuilder, MessageFlags } from "discord.js"
 import { appEmojiHeading, type AppEmojiName } from "../appEmojis.js"
-import { UI_ACCENT } from "../ui.js"
+import { UI_ACCENT, uiNormalize } from "../ui.js"
 
 export const COMPONENTS_V2_FLAGS = MessageFlags.IsComponentsV2
 
@@ -20,7 +20,7 @@ export function buildNoticeContainer(
   rows: ActionRowBuilder<ButtonBuilder>[] = []
 ): ContainerBuilder[] {
   const container = new ContainerBuilder().setAccentColor(noticeAccent(emojiKey))
-  container.addTextDisplayComponents((t) => t.setContent(body ? `${appEmojiHeading(emojiKey, title)}\n${body}` : appEmojiHeading(emojiKey, title)))
+  container.addTextDisplayComponents((t) => t.setContent(body ? `${appEmojiHeading(emojiKey, title)}\n${uiNormalize(body)}` : appEmojiHeading(emojiKey, title)))
   if (rows.length > 0) {
     container.addSeparatorComponents((s) => s.setDivider(true))
     container.addActionRowComponents(...rows)
