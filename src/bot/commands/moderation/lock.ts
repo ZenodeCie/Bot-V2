@@ -7,7 +7,7 @@ import {
   resolveChannelIdFromArg,
 } from "../../utils/moderation/helpers.js"
 import { createCase, findActiveCase, logModCase } from "../../utils/moderation/cases.js"
-import { appEmojiHeading } from "../../utils/appEmojis.js"
+import { uiCode, uiField, uiHeader, uiLines, uiQuote } from "../../utils/ui.js"
 
 export interface OverwriteSnapshot {
   id: string
@@ -91,12 +91,14 @@ export default {
         embeds: [
           {
             title: " ",
-            description:
-              `${appEmojiHeading("power", "Salon verrouillé")}\n` +
-              `> ***Salon :** <#${channel.id}>*\n` +
-              `> ***Raison :** ${reason}*\n` +
-              `> ***Case :** ${c.caseIdFormatted}*\n` +
-              `> *L'état précédent des permissions a été sauvegardé et sera restauré au \`unlock\`.*`,
+            description: uiLines(
+              uiHeader("power", "Salon verrouillé"),
+              "",
+              uiField(null, "Salon", `<#${channel.id}>`),
+              uiField(null, "Raison", reason),
+              uiField(null, "Case", uiCode(c.caseIdFormatted)),
+              uiQuote(`L'état précédent des permissions a été sauvegardé et sera restauré au \`unlock\`.`)
+            ),
             color: 0xf39c12,
           },
         ],
