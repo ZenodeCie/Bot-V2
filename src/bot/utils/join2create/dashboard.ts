@@ -17,15 +17,14 @@ import {
   type GuildMember,
   type Interaction,
   type MessageComponentInteraction,
+  type APIMessageTopLevelComponent,
+  type JSONEncodable,
   type ModalSubmitInteraction,
 } from "discord.js"
-import { colors } from "../../config.js"
-import { appEmojiComponent, appEmojiHeading, appEmojiText, type AppEmojiName } from "../appEmojis.js"
+import { appEmojiComponent, appEmojiText, type AppEmojiName } from "../appEmojis.js"
 import {
   applyChannelPermissions,
   deleteChannel,
-  memberIsBlacklisted,
-  memberIsAllowed,
   recordByChannelId,
   saveRecord,
   transferOwnership,
@@ -44,6 +43,24 @@ import {
   type J2CConfig,
 } from "./schema.js"
 import { buildJ2CVariablesEmbed, sanitizeChannelName } from "./variables.js"
+import {
+  UI_ACCENT,
+  addEditRow,
+  addToggleHeader,
+  addToggleRow,
+  stateAccent,
+  toggleButton,
+  uiChannel,
+  uiCode,
+  uiField,
+  uiHeader,
+  uiHint,
+  uiLines,
+  uiRoles,
+  uiSection,
+  uiYesNo,
+} from "../ui.js"
+import { containerWithRaw, overflowMenu, rawActionRow } from "../v2Components.js"
 
 export const COMPONENTS_V2_FLAGS = MessageFlags.IsComponentsV2
 const CONTAINER_ACCENT = 0x36373e
@@ -62,36 +79,15 @@ const PREFIX_USERSEL = "j2cu:"
 const PREFIX_ROLESSEL = "j2cr:"
 const PREFIX_MEMBER = "j2cm:"
 
-const penEmoji = (): { id: string } | { name: string } => appEmojiComponent("settings")
-
-const APP_STATUS = {
-  lock: appEmojiText("pin"),
-  eye: appEmojiText("people"),
-  mic: appEmojiText("power"),
-} as const
-
-function onOff(enabled: boolean): string {
-  return `${appEmojiText("power")} ${enabled ? "Activé" : "Désactivé"}`
-}
-
 function previewText(value: string, max = 80): string {
   const one = value.replace(/\s+/g, " ").trim()
   if (!one) return "*Vide*"
   return one.length > max ? `${one.slice(0, max)}…` : one
 }
 
-function channelMention(channelId: string | null): string {
-  return channelId ? `<#${channelId}>` : "Aucun"
-}
-
 function mentionList(ids: string[]): string {
-  if (ids.length === 0) return "Aucun"
+  if (ids.length === 0) return "*Aucun*"
   return ids.map((id) => `<@${id}>`).join(" ")
-}
-
-function roleList(ids: string[]): string {
-  if (ids.length === 0) return "Aucun"
-  return ids.map((id) => `<@&${id}>`).join(" ")
 }
 
 async function requireManageGuild(interaction: Interaction): Promise<boolean> {
@@ -119,35 +115,25 @@ async function replyEphemeral(interaction: MessageComponentInteraction | ModalSu
 // Config panel (/config → Join to Create)
 // ---------------------------------------------------------------------------
 
-export function buildJ2CContainer(_client: Client, guild: Guild, config: J2CConfig): ContainerBuilder[] {
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(appEmojiHeading("people", "Join to Create")))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
+export function buildJ2CContainer(_client: Client, _guild: Guild, config: J2CConfig): ContainerBuilder[] {
+  const container = new ContainerBuilder().setAccentColor(stateAccent(config.enabled))
+  addToggleHeader(container, {
+    emoji: "people",
+    title: "Join to Create",
+    subtitle: "Un salon vocal personnel (avec sa discussion intégrée) pour chaque membre",
+    enabled: config.enabled,
+    customId: `${PREFIX_CFG}toggle`,
+  })
+
   container.addTextDisplayComponents((t) =>
     t.setContent(
-      `> *Quand un membre rejoint le **salon source**, un salon vocal personnel lui est créé, avec sa **discussion textuelle intégrée**.*\n\n` +
-        `> **État :** ${onOff(config.enabled)}\n` +
-        `> **Salon source :** ${channelMention(config.sourceChannelId)}\n` +
-        `> **Catégorie parente :** ${channelMention(config.categoryId)}\n` +
-        `> **Nom du salon :** \`${previewText(config.channelNamePattern, 60)}\`\n` +
-        `> **Limite par défaut :** ${config.userLimit > 0 ? config.userLimit : "Illimité"}\n` +
-        `> **Ignorer les bots :** ${config.ignoreBots ? `${appEmojiText("power")} Oui` : `${appEmojiText("power")} Non`}`
+      uiLines(
+        uiSection("file", "Salon source & catégorie"),
+        uiField(null, "Salon source", uiChannel(config.sourceChannelId)),
+        uiField(null, "Catégorie", config.categoryId ? uiChannel(config.categoryId) : "*Même catégorie que la source*")
+      )
     )
   )
-  container.addSeparatorComponents((s) => s.setDivider(true))
-
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Activation du module**\n> ${onOff(config.enabled)}`))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId(`${PREFIX_CFG}toggle`)
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.enabled ? ButtonStyle.Danger : ButtonStyle.Success)
-      )
-  )
-
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("file")} **Salon source & catégorie**`))
   container.addActionRowComponents((row) =>
     row.setComponents(
       new ChannelSelectMenuBuilder()
@@ -170,39 +156,37 @@ export function buildJ2CContainer(_client: Client, guild: Guild, config: J2CConf
     row.setComponents(
       new ButtonBuilder()
         .setCustomId(`${PREFIX_CFG}source_clear`)
-        .setLabel("Retirer le salon source")
+        .setLabel("Retirer la source")
         .setEmoji(appEmojiComponent("cancel"))
-        .setStyle(ButtonStyle.Danger)
+        .setStyle(ButtonStyle.Secondary)
         .setDisabled(!config.sourceChannelId),
       new ButtonBuilder()
         .setCustomId(`${PREFIX_CFG}cat_clear`)
         .setLabel("Retirer la catégorie")
         .setEmoji(appEmojiComponent("cancel"))
-        .setStyle(ButtonStyle.Danger)
+        .setStyle(ButtonStyle.Secondary)
         .setDisabled(!config.categoryId)
     )
   )
 
   container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Nom des salons créés**\n> \`${previewText(config.channelNamePattern, 60)}\`\n> *Variables : {memberName}, {channelNumber}…*`))
-      .setButtonAccessory((btn) => btn.setCustomId(`${PREFIX_CFG}namebtn`).setEmoji(penEmoji()).setStyle(ButtonStyle.Secondary))
+  container.addTextDisplayComponents((t) => t.setContent(uiSection("cog", "Salons créés")))
+  addEditRow(
+    container,
+    uiLines(uiField(null, "Nom", uiCode(previewText(config.channelNamePattern, 60))), uiHint("Variables : {memberName}, {channelNumber}…")),
+    `${PREFIX_CFG}namebtn`
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Limite de membres par défaut**\n> ${config.userLimit > 0 ? config.userLimit : "Illimité"} (0 = illimité)`))
-      .setButtonAccessory((btn) => btn.setCustomId(`${PREFIX_CFG}limitbtn`).setEmoji(penEmoji()).setStyle(ButtonStyle.Secondary))
+  addEditRow(
+    container,
+    uiLines(uiField(null, "Limite de membres", config.userLimit > 0 ? uiCode(config.userLimit) : "*Illimité*"), uiHint("0 = illimité")),
+    `${PREFIX_CFG}limitbtn`
   )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Ignorer les bots**\n> ${config.ignoreBots ? "Les bots ne créent pas de salon" : "Les bots peuvent créer un salon"}`))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId(`${PREFIX_CFG}bots`)
-          .setEmoji(appEmojiComponent("power"))
-          .setStyle(config.ignoreBots ? ButtonStyle.Success : ButtonStyle.Danger)
-      )
+  addToggleRow(
+    container,
+    "Ignorer les bots",
+    config.ignoreBots,
+    `${PREFIX_CFG}bots`,
+    config.ignoreBots ? "Les bots ne créent pas de salon" : "Les bots peuvent créer un salon"
   )
 
   container.addSeparatorComponents((s) => s.setDivider(true))
@@ -220,7 +204,6 @@ export function buildJ2CContainer(_client: Client, guild: Guild, config: J2CConf
         .setStyle(ButtonStyle.Danger)
     )
   )
-  void guild
   return [container]
 }
 
@@ -350,95 +333,57 @@ async function handleCfgInteraction(client: Client, interaction: Interaction, gu
 // Owner panel (sent in the voice channel discussion)
 // ---------------------------------------------------------------------------
 
-export function buildOwnerPanelPayload(client: Client, guild: Guild, record: J2CChannelRecord): ContainerBuilder[] {
+export function buildOwnerPanelPayload(client: Client, guild: Guild, record: J2CChannelRecord): JSONEncodable<APIMessageTopLevelComponent>[] {
+  void client
   const voice = guild.channels.cache.get(record.channelId)
   const members = voiceChannelMembers(voice)
   const memberCount = members ? members.size : 0
   const owner = guild.members.cache.get(record.ownerId)
   const currentLimit = voice && "userLimit" in voice ? voice.userLimit ?? 0 : 0
+  const ownerAction = (action: string) => `${PREFIX_OWNER}${record.channelId}:${action}`
 
   const emoji = (name: AppEmojiName) => appEmojiComponent(name)
-  const status = [
-    `${APP_STATUS.lock} **Verrouillé :** ${record.locked ? "Oui" : "Non"}`,
-    `${APP_STATUS.eye} **Masqué :** ${record.hidden ? "Oui" : "Non"}`,
-    `${APP_STATUS.mic} **Mute tous :** ${record.serverMuteAll ? "Oui" : "Non"} · **Sourdine :** ${record.serverDeafenAll ? "Oui" : "Non"}`,
-    `👥 **Membres connectés :** ${memberCount} · **N° :** \`#${padChannelNumber(record.number)}\``,
-  ].join("\n")
-
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) =>
-    t.setContent(appEmojiHeading("people", `Salon — ${owner?.displayName ?? "Owner"} (${padChannelNumber(record.number)})`))
-  )
-  container.addSeparatorComponents((s) => s.setSpacing(1))
+  const container = new ContainerBuilder().setAccentColor(record.locked || record.hidden ? UI_ACCENT.warning : UI_ACCENT.on)
   container.addTextDisplayComponents((t) =>
     t.setContent(
-      `> *Panneau de contrôle de <#${record.channelId}>.*\n> *Vous et les co-owners pouvez gérer ce salon.*\n\n${status}`
+      uiLines(
+        uiHeader("people", `Salon de ${owner?.displayName ?? "l'owner"}`, `Panneau de contrôle de <#${record.channelId}> · réservé à l'owner et aux co-owners`),
+        "",
+        uiField(null, "Membres connectés", `${uiCode(memberCount)}${currentLimit > 0 ? ` / ${uiCode(currentLimit)}` : ""}`),
+        uiField(null, "Numéro", uiCode(`#${padChannelNumber(record.number)}`))
+      )
     )
   )
   container.addSeparatorComponents((s) => s.setDivider(true))
-
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Verrouillage**\n> ${record.locked ? "Seuls les membres autorisés peuvent se connecter" : "Tout le monde peut se connecter"}`))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId(`${PREFIX_OWNER}${record.channelId}:lock`)
-          .setEmoji(emoji("pin"))
-          .setStyle(record.locked ? ButtonStyle.Success : ButtonStyle.Danger)
-      )
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Visibilité**\n> ${record.hidden ? "Salon masqué (sur invitation)" : "Salon visible par tous"}`))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId(`${PREFIX_OWNER}${record.channelId}:hide`)
-          .setEmoji(emoji("people"))
-          .setStyle(record.hidden ? ButtonStyle.Success : ButtonStyle.Danger)
-      )
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Mute général**\n> ${record.serverMuteAll ? "Tous les membres sont en mute" : "Membres libres de parler"}`))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId(`${PREFIX_OWNER}${record.channelId}:mutall`)
-          .setEmoji(emoji("power"))
-          .setStyle(record.serverMuteAll ? ButtonStyle.Success : ButtonStyle.Danger)
-      )
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Sourdine générale**\n> ${record.serverDeafenAll ? "Membres en sourdine complète" : "Sourdine générale inactive"}`))
-      .setButtonAccessory((btn) =>
-        btn
-          .setCustomId(`${PREFIX_OWNER}${record.channelId}:deafall`)
-          .setEmoji(emoji("power"))
-          .setStyle(record.serverDeafenAll ? ButtonStyle.Success : ButtonStyle.Danger)
-      )
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Limite de membres**\n> ${currentLimit > 0 ? currentLimit : "Illimité"}`))
-      .setButtonAccessory((btn) => btn.setCustomId(`${PREFIX_OWNER}${record.channelId}:limit`).setEmoji(emoji("cog")).setStyle(ButtonStyle.Secondary))
-  )
-  container.addSectionComponents((sectionBuilder) =>
-    sectionBuilder
-      .addTextDisplayComponents((t) => t.setContent(`**Renommer le salon**\n> \`${previewText(voice ? voice.name : "", 60)}\``))
-      .setButtonAccessory((btn) => btn.setCustomId(`${PREFIX_OWNER}${record.channelId}:rename`).setEmoji(penEmoji()).setStyle(ButtonStyle.Secondary))
-  )
+  container.addTextDisplayComponents((t) => t.setContent(uiSection("pin", "Accès & voix")))
+  const stateRow = (label: string, enabled: boolean, action: string, hint: string) =>
+    container.addSectionComponents((section) =>
+      section
+        .addTextDisplayComponents((t) => t.setContent(uiLines(uiField(null, label, uiYesNo(enabled)), uiHint(hint))))
+        .setButtonAccessory((btn) => toggleButton(btn, ownerAction(action), enabled))
+    )
+  stateRow("Verrouillé", record.locked, "lock", record.locked ? "Seuls les membres autorisés peuvent se connecter" : "Tout le monde peut se connecter")
+  stateRow("Masqué", record.hidden, "hide", record.hidden ? "Salon visible sur invitation uniquement" : "Salon visible par tous")
+  stateRow("Mute général", record.serverMuteAll, "mutall", record.serverMuteAll ? "Tous les membres sont en mute" : "Les membres peuvent parler")
+  stateRow("Sourdine générale", record.serverDeafenAll, "deafall", record.serverDeafenAll ? "Membres en sourdine complète" : "Sourdine générale inactive")
+  addEditRow(container, uiField(null, "Limite de membres", currentLimit > 0 ? uiCode(currentLimit) : "*Illimité*"), ownerAction("limit"))
+  addEditRow(container, uiField(null, "Nom", uiCode(previewText(voice ? voice.name : "", 60))), ownerAction("rename"), "Renommer")
 
   container.addSeparatorComponents((s) => s.setDivider(true))
   container.addTextDisplayComponents((t) =>
     t.setContent(
-      `**Co-owners**\n> ${record.coOwnerIds.length > 0 ? mentionList(record.coOwnerIds) : "Aucun"} · **Autorisés :** ${mentionList(record.allowedUserIds)}\n` +
-        `**Rôles autorisés :** ${roleList(record.allowedRoleIds)} · **Rôles blacklist :** ${roleList(record.blacklistRoleIds)}`
+      uiLines(
+        uiSection("people", "Membres & rôles"),
+        uiField(null, "Co-owners", record.coOwnerIds.length > 0 ? mentionList(record.coOwnerIds) : "*Aucun*"),
+        uiField(null, "Autorisés", mentionList(record.allowedUserIds)),
+        uiField(null, "Rôles autorisés", uiRoles(record.allowedRoleIds)),
+        uiField(null, "Rôles blacklist", uiRoles(record.blacklistRoleIds))
+      )
     )
   )
-
   container.addActionRowComponents((row) =>
     row.setComponents(
-      new StringSelectMenuBuilder().setCustomId(`${PREFIX_OWNER}${record.channelId}:actions`).setPlaceholder("Actions rapides...").addOptions(
+      new StringSelectMenuBuilder().setCustomId(ownerAction("actions")).setPlaceholder("Actions rapides...").addOptions(
         { label: "Ajouter un co-owner", value: "addcow", emoji: "👑" },
         { label: "Retirer un co-owner", value: "rmcow", emoji: "👑" },
         { label: "Autoriser un membre", value: "allow", emoji: "✅" },
@@ -457,22 +402,23 @@ export function buildOwnerPanelPayload(client: Client, guild: Guild, record: J2C
       new RoleSelectMenuBuilder().setCustomId(`${PREFIX_ROLESSEL}${record.channelId}:blk`).setPlaceholder("Ajouter des rôles blacklist...").setMaxValues(5)
     )
   )
-
   container.addSeparatorComponents((s) => s.setDivider(true))
-  container.addActionRowComponents((row) =>
-    row.setComponents(
-      new ButtonBuilder().setCustomId(`${PREFIX_OWNER}${record.channelId}:member`).setLabel("Gérer un membre").setEmoji(emoji("people")).setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId(`${PREFIX_OWNER}${record.channelId}:kickall`).setLabel("Éjecter tous").setEmoji(emoji("cancel")).setStyle(ButtonStyle.Danger),
-      new ButtonBuilder().setCustomId(`${PREFIX_OWNER}${record.channelId}:refresh`).setLabel("Rafraîchir").setEmoji(emoji("loop")).setStyle(ButtonStyle.Secondary)
-    )
-  )
-  container.addActionRowComponents((row) =>
-    row.setComponents(
-      new ButtonBuilder().setCustomId(`${PREFIX_OWNER}${record.channelId}:close`).setLabel("Fermer & supprimer").setEmoji(emoji("cancel")).setStyle(ButtonStyle.Danger)
-    )
-  )
 
-  return [container]
+  const menu = overflowMenu([
+    {
+      label: "Salon",
+      actions: [
+        { customId: ownerAction("refresh"), label: "Rafraîchir", description: "Mettre à jour ce panneau", emoji: { name: "🔄" } },
+        { customId: ownerAction("kickall"), label: "Éjecter tout le monde", description: "Déconnecter tous les membres", danger: true },
+        { customId: ownerAction("close"), label: "Fermer & supprimer", description: "Supprimer définitivement le salon", danger: true },
+      ],
+    },
+  ])
+  const actions = rawActionRow([
+    new ButtonBuilder().setCustomId(ownerAction("member")).setLabel("Gérer un membre").setEmoji(emoji("people")).setStyle(ButtonStyle.Primary),
+    menu,
+  ])
+  return [containerWithRaw(container, [actions])]
 }
 
 export async function sendOwnerPanel(client: Client, guild: Guild, record: J2CChannelRecord): Promise<void> {
