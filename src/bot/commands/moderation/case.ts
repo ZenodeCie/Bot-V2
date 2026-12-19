@@ -10,7 +10,8 @@ import {
   metaNumber,
   metaString,
 } from "../../utils/moderation/schema.js"
-import { appEmojiHeading, appEmojiText } from "../../utils/appEmojis.js"
+import { appEmojiText } from "../../utils/appEmojis.js"
+import { uiCode, uiField, uiHeader, uiLines } from "../../utils/ui.js"
 
 export default {
   name: "case",
@@ -42,60 +43,62 @@ export default {
     const previous = c.linkedCaseId ? await getCaseByNumber(guild.id, c.linkedCaseId) : null
 
     const lines: string[] = [
-      `> ***Action :** ${appEmojiText(ACTION_EMOJIS[c.action])} ${ACTION_LABELS[c.action]}*`,
-      `> ***Utilisateur :** ${c.username} (\`${c.userId ?? "—"}\`)*`,
-      `> ***Modérateur :** ${c.moderatorUsername} (\`${c.moderatorId ?? "—"}\`)*`,
-      `> ***Raison :** ${c.reason}*`,
-      `> ***Durée :** ${c.duration ? `${c.duration / 1000}s` : "Permanente"}*`,
-      `> ***Début :** ${formatDate(c.startedAt)} (<t:${Math.floor(c.startedAt / 1000)}:R>)*`,
+      uiField(null, "Action", `${appEmojiText(ACTION_EMOJIS[c.action])} ${ACTION_LABELS[c.action]}`),
+      uiField(null, "Utilisateur", `${c.username} (\`${c.userId ?? "—"}\`)`),
+      uiField(null, "Modérateur", `${c.moderatorUsername} (\`${c.moderatorId ?? "—"}\`)`),
+      uiField(null, "Raison", c.reason),
+      uiField(null, "Durée", `${c.duration ? `${c.duration / 1000}s` : "Permanente"}`),
+      uiField(null, "Début", `${formatDate(c.startedAt)} (<t:${Math.floor(c.startedAt / 1000)}:R>)`),
     ]
     if (c.endAt) {
-      lines.push(`> ***Expiration :** ${formatDate(c.endAt)} (<t:${Math.floor(c.endAt / 1000)}:R>)*`)
+      lines.push(uiField(null, "Expiration", `${formatDate(c.endAt)} (<t:${Math.floor(c.endAt / 1000)}:R>)`))
     }
     if (c.channelName) {
-      lines.push(`> ***Salon :** ${c.channelName} (\`${c.channelId}\`)*`)
+      lines.push(uiField(null, "Salon", `${c.channelName} (\`${c.channelId}\`)`))
     }
     if (previous) {
-      lines.push(`> ***Case précédente :** ${previous.caseIdFormatted} — ${ACTION_LABELS[previous.action]}*`)
+      lines.push(uiField(null, "Case précédente", `${previous.caseIdFormatted} — ${ACTION_LABELS[previous.action]}`))
     }
     if (next) {
-      lines.push(`> ***Case suivante :** ${next.caseIdFormatted} — ${ACTION_LABELS[next.action]}*`)
+      lines.push(uiField(null, "Case suivante", `${next.caseIdFormatted} — ${ACTION_LABELS[next.action]}`))
     }
-    lines.push(`> ***Statut :** ${STATUS_LABELS[c.status]}*`)
+    lines.push(uiField(null, "Statut", STATUS_LABELS[c.status]))
     if (c.error) {
-      lines.push(`> ***Erreur :** \`${c.error}\`*`)
+      lines.push(uiField(null, "Erreur", `\`${c.error}\``))
     }
     if (c.dmStatus !== "none") {
-      lines.push(`> ***DM :** ${c.dmStatus === "sent" ? "Envoyé" : `Échec (${c.dmError ?? "inconnu"})`}*`)
+      lines.push(uiField(null, "DM", `${c.dmStatus === "sent" ? "Envoyé" : `Échec (${c.dmError ?? "inconnu"})`}`))
     }
     if (c.action === "CLEAR" || c.action === "PURGE") {
       lines.push(
-        `> ***Messages :** demandé ${metaNumber(c, "requested")} • supprimé ${metaNumber(c, "deleted")}${
-          metaNumber(c, "failed") > 0 ? ` • échec ${metaNumber(c, "failed")}` : ""
-        }*`
+        uiField(
+          null,
+          "Messages",
+          `${uiCode(`${metaNumber(c, "deleted")}/${metaNumber(c, "requested")}`)} supprimés${metaNumber(c, "failed") > 0 ? ` · ${metaNumber(c, "failed")} en échec` : ""}`
+        )
       )
     }
     if (c.action === "SLOWMODE") {
       lines.push(
-        `> ***Slowmode :** ${metaNumber(c, "oldSlowmode")}s → ${metaNumber(c, "newSlowmode")}s*`
+        uiField(null, "Slowmode", `${metaNumber(c, "oldSlowmode")}s → ${metaNumber(c, "newSlowmode")}s`)
       )
     }
     if (c.action === "WARNINGS_CLEARED") {
-      lines.push(`> ***Avertissements révoqués :** ${metaNumber(c, "count")}*`)
+      lines.push(uiField(null, "Avertissements révoqués", uiCode(metaNumber(c, "count"))))
     }
     if (c.action === "LOCK") {
-      lines.push(`> ***Salon verrouillé :** <#${c.channelId ?? ""}>*`)
+      lines.push(uiField(null, "Salon verrouillé", `<#${c.channelId ?? ""}>`))
     }
     if (c.action === "WARN" || c.action === "UNWARN") {
       const warningId = metaNumber(c, "warningId")
-      if (warningId > 0) lines.push(`> ***Avertissement :** ${metaString(c, "originalWarningIdFormatted", `WARN-${String(warningId).padStart(4, "0")}`)}*`)
+      if (warningId > 0) lines.push(uiField(null, "Avertissement", `${metaString(c, "originalWarningIdFormatted", `WARN-${String(warningId).padStart(4, "0")}`)}`))
     }
 
     return _message.reply({
       embeds: [
         {
           title: " ",
-          description: `${appEmojiHeading("pin", c.caseIdFormatted)}\n\n${lines.join("\n")}`,
+          description: uiLines(uiHeader("pin", c.caseIdFormatted, `${ACTION_LABELS[c.action]} · ${STATUS_LABELS[c.status]}`), "", ...lines),
           color: 0xf47c0b,
           footer: { text: `Guild : ${c.guildName}` },
         },
