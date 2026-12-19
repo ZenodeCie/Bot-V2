@@ -67,3 +67,12 @@ export function isOnCooldown(userId: string): boolean {
   }
   return false
 }
+
+/** `MAINTENANCE=true` : les commandes répondent un message de maintenance (sauf développeurs). */
+export function isMaintenance(): boolean {
+  return /^(1|true|yes)$/i.test(process.env.MAINTENANCE ?? "")
+}
+
+export function maintenanceMessage(): string {
+  return process.env.MAINTENANCE_MESSAGE?.trim().slice(0, 500) || "Le bot est en maintenance, réessayez dans quelques minutes."
+}
