@@ -34,7 +34,8 @@ import {
   type MediaSource,
   type TemplateTarget,
 } from "./schema.js"
-import { buildMessagePayload, contextFromMember, parseOptionalColor } from "./messages.js"
+import { buildMessagePayload, contextFromMember } from "./messages.js"
+import { colorPickerLabel, hexToRgb, modalWithRaw, readColorPicker, rgbToHex } from "../v2Components.js"
 import { appEmojiComponent, appEmojiHeading, appEmojiOrFallback, appEmojiText, type AppEmojiName } from "../appEmojis.js"
 
 export const COMPONENTS_V2_FLAGS = MessageFlags.IsComponentsV2
@@ -452,17 +453,14 @@ function buildMessageModal(target: TemplateTarget, config: AeroportConfig): Moda
     )
 }
 
-function buildStyleModal(target: TemplateTarget, config: AeroportConfig): ModalBuilder {
+function buildStyleModal(target: TemplateTarget, config: AeroportConfig) {
   const template = getTemplate(config, target)
-  const color = new TextInputBuilder()
-    .setCustomId("color")
-    .setLabel("Couleur (hex)")
-    .setStyle(TextInputStyle.Short)
-    .setRequired(false)
-    .setMaxLength(7)
-    .setPlaceholder("#5865f2")
-  const colorValue = inputValue(template.embed.color ?? "", 7)
-  if (colorValue) color.setValue(colorValue)
+  const color = colorPickerLabel({
+    customId: "color",
+    label: "Couleur de l'embed",
+    description: "Laisser vide pour la couleur par défaut",
+    defaultColor: hexToRgb(template.embed.color),
+  })
 
   const footer = new TextInputBuilder()
     .setCustomId("footer")
@@ -494,15 +492,15 @@ function buildStyleModal(target: TemplateTarget, config: AeroportConfig): ModalB
   const thumbValue = inputValue(template.embed.thumbnailUrl ?? "", 400)
   if (thumbValue) thumbnailUrl.setValue(thumbValue)
 
-  return new ModalBuilder()
+  const modal = new ModalBuilder()
     .setCustomId(`ap_modal_style_${target}`)
     .setTitle(clipLabel(`Style — ${TARGET_LABELS[target]}`, 45))
     .addComponents(
-      new ActionRowBuilder<TextInputBuilder>().addComponents(color),
       new ActionRowBuilder<TextInputBuilder>().addComponents(footer),
       new ActionRowBuilder<TextInputBuilder>().addComponents(imageUrl),
       new ActionRowBuilder<TextInputBuilder>().addComponents(thumbnailUrl)
     )
+  return modalWithRaw(modal, [color])
 }
 
 async function refreshPanel(
@@ -577,17 +575,10 @@ export async function handleAeroportInteraction(client: Client, interaction: Int
     }
 
     if (customId.startsWith("ap_modal_style_")) {
-      const colorRaw = interaction.fields.getTextInputValue("color").trim()
-      if (colorRaw && !parseOptionalColor(colorRaw)) {
-        await interaction.reply({
-          content: "> *Couleur invalide. Utilisez un hex du type `#5865f2`.*",
-          flags: MessageFlags.Ephemeral,
-        })
-        return true
-      }
+      const picked = readColorPicker(interaction, "color")
       await updateConfig(guild.id, {
         $set: {
-          [`${prefix}.embed.color`]: parseOptionalColor(colorRaw),
+          ...(picked === undefined ? {} : { [`${prefix}.embed.color`]: picked === null ? null : rgbToHex(picked) }),
           [`${prefix}.embed.footer`]: interaction.fields.getTextInputValue("footer"),
           [`${prefix}.embed.imageUrl`]: interaction.fields.getTextInputValue("imageUrl").trim() || null,
           [`${prefix}.embed.thumbnailUrl`]: interaction.fields.getTextInputValue("thumbnailUrl").trim() || null,
