@@ -1,6 +1,6 @@
 import { EmbedBuilder, type Client, type ColorResolvable, type Guild, type User } from "discord.js"
 import formatTime from "../formatTime.js"
-import { appEmojiHeading } from "../appEmojis.js"
+import { uiCode, uiField, uiHeader, uiHint, uiLines } from "../ui.js"
 import { formatDate } from "./helpers.js"
 import {
   ACTION_EMOJIS,
@@ -96,12 +96,16 @@ export async function notifyUser(
   const embed = new EmbedBuilder()
     .setTitle(" ")
     .setDescription(
-      `${appEmojiHeading("cancel", "Sanction")}\n` +
-        `> *Vous avez été sanctionné(e) sur **${guildName}**.*\n` +
-        `> ***Action :** ${actionLabel}*\n` +
-        `> ***Raison :** ${reason}*\n` +
-        (duration ? `> ***Durée :** ${formatTime(duration)}\n` : "") +
-        `> ***Case :** ${caseIdFormatted}*`
+      uiLines(
+        uiHeader("cancel", "Sanction", `Vous avez été sanctionné(e) sur ${guildName}`),
+        "",
+        uiField(null, "Action", actionLabel),
+        uiField(null, "Raison", reason),
+        duration ? uiField(null, "Durée", uiCode(formatTime(duration))) : null,
+        uiField(null, "Case", uiCode(caseIdFormatted)),
+        "",
+        uiHint("Contactez l'équipe de modération du serveur pour toute contestation")
+      )
     )
     .setColor("#E82C20")
   try {
@@ -123,7 +127,7 @@ const STATUS_COLORS: Record<CaseStatus, ColorResolvable> = {
 
 export function buildCaseLogEmbed(c: ModCaseDoc): EmbedBuilder {
   const failed = c.status === "FAILED" || c.status === "DENIED"
-  const heading = appEmojiHeading(failed ? "cancel" : ACTION_EMOJIS[c.action], ACTION_LABELS[c.action])
+  const heading = uiHeader(failed ? "cancel" : ACTION_EMOJIS[c.action], ACTION_LABELS[c.action], `${c.caseIdFormatted} · ${STATUS_LABELS[c.status]}`)
   const embed = new EmbedBuilder()
     .setTitle(" ")
     .setDescription(heading)
@@ -164,7 +168,7 @@ export function buildCaseLogEmbed(c: ModCaseDoc): EmbedBuilder {
   if (c.dmStatus === "failed") {
     embed.addFields({ name: "DM", value: `Échec (${c.dmError ?? "inconnu"})`, inline: true })
   }
-  embed.setFooter({ text: `Guild : ${c.guildName}` })
+  embed.setFooter({ text: c.guildName }).setTimestamp(c.startedAt)
   return embed
 }
 
