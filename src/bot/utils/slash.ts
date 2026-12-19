@@ -19,6 +19,7 @@ export const SLASH_GROUPS: Record<string, { name: string; description: string }>
   moderation: { name: "mods", description: "Commandes de modération" },
   utils: { name: "use", description: "Utilitaires" },
   dev: { name: "dev", description: "Commandes développeur" },
+  fun: { name: "fun", description: "Jeux et commandes amusantes" },
   tickets: { name: "ticket", description: "Système de tickets" },
   captcha: { name: "captcha", description: "Vérification anti-bot" },
   logs: { name: "logs", description: "Journal des événements" },
