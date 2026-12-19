@@ -24,7 +24,6 @@ import {
 } from "./schema.js"
 
 const COMPONENTS_V2_FLAGS = MessageFlags.IsComponentsV2
-const CONTAINER_ACCENT = 0x36373e
 const MAX_TIMEOUT = 2_147_483_647
 const SWEEP_INTERVAL = 60_000
 const EDIT_DEBOUNCE = 3_000
