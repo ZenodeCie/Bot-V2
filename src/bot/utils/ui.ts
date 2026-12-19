@@ -1,4 +1,4 @@
-import { ButtonStyle, type ButtonBuilder, type ContainerBuilder } from "discord.js"
+import { ButtonStyle, EmbedBuilder, type ButtonBuilder, type ColorResolvable, type ContainerBuilder } from "discord.js"
 import { appEmojiComponent, appEmojiHeading, appEmojiText, type AppEmojiName } from "./appEmojis.js"
 
 /**
@@ -190,4 +190,44 @@ export function addPublishRow(container: ContainerBuilder, channelId: string | n
         btn.setCustomId(customId).setLabel("Publier").setEmoji(appEmojiComponent("check")).setStyle(ButtonStyle.Success).setDisabled(!channelId)
       )
   )
+}
+
+// ---------------------------------------------------------------------------
+// Embeds (logs, réponses de commandes)
+// ---------------------------------------------------------------------------
+
+const LEGACY_FIELD = /^> \*\*\*([^*]+?) ?:\*\* ?(.*)$/
+
+/**
+ * Convertit l'ancien format `> ***Libellé :** valeur*` en `> **Libellé** : valeur`.
+ * L'astérisque final n'est retiré que s'il ferme l'italique d'ouverture (nombre impair dans la valeur),
+ * ce qui corrige au passage les italiques jamais refermés.
+ */
+export function uiNormalize(text: string): string {
+  return text
+    .split("\n")
+    .map((line) => {
+      const match = LEGACY_FIELD.exec(line)
+      if (!match) return line
+      let value = match[2]
+      const stars = (value.match(/\*/g) ?? []).length
+      if (stars % 2 === 1 && value.endsWith("*")) value = value.slice(0, -1)
+      return uiField(null, match[1].trim(), value.trim())
+    })
+    .join("\n")
+}
+
+export interface UiEmbedOptions {
+  subtitle?: string
+  color?: ColorResolvable | null
+  timestamp?: boolean
+}
+
+/** Embed homogène : en-tête du kit + corps normalisé, horodatage optionnel. */
+export function uiEmbed(emoji: AppEmojiName, title: string, body: string, options: UiEmbedOptions = {}): EmbedBuilder {
+  const content = body ? `${uiHeader(emoji, title, options.subtitle)}\n${uiNormalize(body)}` : uiHeader(emoji, title, options.subtitle)
+  const embed = new EmbedBuilder().setTitle(" ").setDescription(content.slice(0, 4096))
+  if (options.color) embed.setColor(options.color)
+  if (options.timestamp) embed.setTimestamp()
+  return embed
 }
