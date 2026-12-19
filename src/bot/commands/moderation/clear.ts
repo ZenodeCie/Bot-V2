@@ -1,4 +1,4 @@
-import { ApplicationCommandOptionType, PermissionFlagsBits, type Client, type Message } from "discord.js"
+import { ApplicationCommandOptionType, type Client, type Message } from "discord.js"
 import { extractReason, logCommandUse, replyError, requireGuild } from "../../utils/moderation/helpers.js"
 import { createCase, logModCase } from "../../utils/moderation/cases.js"
 import { appEmojiHeading } from "../../utils/appEmojis.js"
