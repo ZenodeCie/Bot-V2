@@ -2,8 +2,7 @@ import type { Client, Message } from "discord.js"
 import { ApplicationCommandOptionType, type ChatInputCommandInteraction } from "discord.js"
 import { logCommandUse, replyError, requireGuild } from "../../utils/moderation/helpers.js"
 import { ModerationConfig } from "../../utils/moderation/schema.js"
-import { appEmojiHeading } from "../../utils/appEmojis.js"
-import { uiField, uiHeader, uiLines, uiQuote } from "../../utils/ui.js"
+import { uiField, uiHeader, uiLines, uiNormalize, uiQuote } from "../../utils/ui.js"
 
 export default {
   name: "modlog",
@@ -46,7 +45,7 @@ export default {
         embeds: [
           {
             title: " ",
-            description: `${appEmojiHeading("file", "Logs de modération désactivés")}\n> *Aucune action de modération ne sera plus envoyée dans un salon de logs.*`,
+            description: uiNormalize(`${uiHeader("file", "Logs de modération désactivés")}\n> *Aucune action de modération ne sera plus envoyée dans un salon de logs.*`),
             color: 0x95a5a6,
           },
         ],
