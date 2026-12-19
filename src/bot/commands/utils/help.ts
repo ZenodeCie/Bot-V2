@@ -103,6 +103,11 @@ const HELP_CLOSE_ID = "help-close"
 
 type HelpComponents = JSONEncodable<APIMessageTopLevelComponent>[]
 
+/** Les commandes restreintes (owner/developer) ne sont jamais listées dans l'aide. */
+function listedCommands(client: Client): Command[] {
+  return [...client.commands.values()].filter((command) => !command.access)
+}
+
 /** Vrai si l'utilisateur possède toutes les permissions requises par la commande. */
 function canUse(command: Command, perms: Readonly<PermissionsBitField> | null | undefined): boolean {
   if (!command.permissions.length) return true
@@ -153,7 +158,7 @@ function helpContainer(heading: string, intro: string, stats: string, body: stri
 }
 
 function buildCategorySelect(client: Client, selected?: string): StringSelectMenuBuilder {
-  const commands = [...client.commands.values()]
+  const commands = listedCommands(client)
   const categories = uniqueCategories(commands)
   return new StringSelectMenuBuilder()
     .setCustomId(SELECT_ID)
@@ -179,7 +184,7 @@ function buildCategorySelect(client: Client, selected?: string): StringSelectMen
 }
 
 function buildHomeView(client: Client): HelpComponents {
-  const commands = [...client.commands.values()]
+  const commands = listedCommands(client)
   const categories = uniqueCategories(commands)
   return helpContainer(
     appEmojiHeading("pin", "Aide"),
@@ -193,7 +198,7 @@ function buildHomeView(client: Client): HelpComponents {
 }
 
 function buildCategoryView(client: Client, category: string, perms?: Readonly<PermissionsBitField> | null): HelpComponents {
-  const commands = [...client.commands.values()].filter((c) => c.category === category)
+  const commands = listedCommands(client).filter((c) => c.category === category)
   const locked = commands.some((c) => !canUse(c, perms))
   return helpContainer(
     appEmojiHeading(categoryEmoji(category), categoryLabel(category)),
@@ -275,11 +280,11 @@ export default {
 
     if (_args.length) {
       const query = _args[0].toLowerCase()
-      const command = _client.commands.get(query) ?? _client.commands.find((c) => c.aliases.includes(query))
+      const command = listedCommands(_client).find((c) => c.name === query || c.aliases.includes(query))
       if (command) return _message.reply(helpPayload(buildCommandView(_client, command)))
 
       const terms = _args.join(" ").toLowerCase()
-      const matches = [..._client.commands.values()].filter(
+      const matches = listedCommands(_client).filter(
         (c) => c.name.includes(terms) || c.aliases.some((a) => a.includes(terms)) || c.description.toLowerCase().includes(terms)
       )
       if (matches.length === 0) {

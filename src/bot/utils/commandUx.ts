@@ -44,6 +44,7 @@ export function suggestCommand(client: Client, input: string): Command | null {
   if (input.length < MIN_SUGGEST_LENGTH) return null
   let best: { command: Command; distance: number } | null = null
   for (const command of client.commands.values()) {
+    if (command.access) continue
     for (const name of [command.name, ...command.aliases]) {
       const distance = levenshtein(input, name.toLowerCase())
       if (distance <= MAX_SUGGEST_DISTANCE && (!best || distance < best.distance)) best = { command, distance }

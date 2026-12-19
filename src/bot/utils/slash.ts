@@ -131,6 +131,8 @@ function toApiOption(option: SlashOption) {
 
 function permissionsPayload(commands: Command[]): string | null {
   if (!commands.length) return null
+  // Commandes restreintes : masquées côté Discord pour tout le monde sauf les administrateurs ("0").
+  if (commands.every((command) => command.access)) return "0"
   const serialized = commands.map((command) =>
     command.permissions.length ? String(PermissionsBitField.resolve(command.permissions)) : null
   )
