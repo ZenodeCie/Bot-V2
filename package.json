@@ -1,6 +1,6 @@
 {
   "name": "zenode-vm-host",
-  "version": "2.3.129",
+  "version": "2.3.130",
   "description": "ZenodeBots VM host agent — orchestrates N Discord bot processes via PM2 and talks to dfb-vm-core.",
   "type": "module",
   "scripts": {
