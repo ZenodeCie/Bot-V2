@@ -1,7 +1,7 @@
 import { ApplicationCommandOptionType, PermissionFlagsBits, type ChatInputCommandInteraction, type Client, type Message } from "discord.js"
 import { logCommandUse, replyError, requireGuild, resolveTarget } from "../../utils/moderation/helpers.js"
 import { createCase, logModCase } from "../../utils/moderation/cases.js"
-import { appEmojiHeading } from "../../utils/appEmojis.js"
+import { uiCode, uiField, uiHeader, uiHint, uiLines } from "../../utils/ui.js"
 
 const PURGE_TYPES = ["all", "user", "contains", "links", "files", "images", "bots"] as const
 type PurgeType = (typeof PURGE_TYPES)[number]
@@ -138,14 +138,15 @@ export default {
         embeds: [
           {
             title: " ",
-            description:
-              `${appEmojiHeading("cancel", "Purge effectuée")}\n` +
-              `> ***Filtre :** \`${type}\`${userId ? ` — <@${userId}>` : ""}${text ? ` — "${text}"` : ""}\n` +
-              `> ***Salon :** <#${channel.id}>*\n` +
-              `> ***Demandé :** ${amount} • **Supprimé :** ${deleted}` +
-              (failed > 0 ? ` • **Échec :** ${failed}` : "") +
-              `*\n` +
-              `> ***Case :** ${c.caseIdFormatted}*`,
+            description: uiLines(
+              uiHeader("cancel", "Purge effectuée"),
+              "",
+              uiField(null, "Filtre", `${uiCode(type)}${userId ? ` · <@${userId}>` : ""}${text ? ` · « ${text} »` : ""}`),
+              uiField(null, "Salon", `<#${channel.id}>`),
+              uiField(null, "Supprimés", uiCode(`${deleted}/${amount}`)),
+              failed > 0 && uiHint(`${failed} message${failed > 1 ? "s" : ""} non supprimé${failed > 1 ? "s" : ""}`),
+              uiField(null, "Case", uiCode(c.caseIdFormatted))
+            ),
             color: 0x2ecc71,
           },
         ],
