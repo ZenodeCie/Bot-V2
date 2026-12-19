@@ -29,7 +29,6 @@ import {
   emptyEmbed,
   generateCategoryId,
   getConfig,
-  isValidHexColor,
   normalizeEmoji,
   normalizeReviewScale,
   updateConfig,
@@ -38,6 +37,7 @@ import {
   type TicketEmbedConfig,
   type TicketsConfig,
 } from "./schema.js"
+import { colorPickerLabel, hexToRgb, modalWithRaw, readColorPicker, rgbToHex } from "../v2Components.js"
 
 const CONTAINER_ACCENT = 0x36373e
 
@@ -430,7 +430,7 @@ function buildEmbedFieldModal(
   embedData: TicketEmbedConfig,
   action: string,
   modalPrefix: "tk_modal_emb" | "tk_modal_catemb"
-): ModalBuilder | null {
+): ModalBuilder | ReturnType<ModalBuilder["toJSON"]> | null {
   if (action === "title") {
     const title = new TextInputBuilder()
       .setCustomId("title")
@@ -455,18 +455,14 @@ function buildEmbedFieldModal(
       )
   }
   if (action === "color") {
-    const input = new TextInputBuilder()
-      .setCustomId("value")
-      .setLabel("Couleur hex (#5865f2, vide = défaut)")
-      .setStyle(TextInputStyle.Short)
-      .setRequired(false)
-      .setMaxLength(7)
-      .setPlaceholder("#5865f2")
-      .setValue(embedData.color ?? "")
-    return new ModalBuilder()
-      .setCustomId(`${modalPrefix}_color`)
-      .setTitle("Couleur de l'embed")
-      .addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(input))
+    const picker = colorPickerLabel({
+      customId: "value",
+      label: "Couleur de l'embed",
+      description: "Laisser vide pour la couleur par défaut",
+      defaultColor: hexToRgb(embedData.color),
+    })
+    const modal = new ModalBuilder().setCustomId(`${modalPrefix}_color`).setTitle("Couleur de l'embed")
+    return modalWithRaw(modal, [picker])
   }
   if (action === "footer") {
     const input = new TextInputBuilder()
@@ -510,9 +506,9 @@ function embedFromModal(
     return next
   }
   if (action === "color") {
-    const raw = interaction.fields.getTextInputValue("value").trim()
-    if (raw && !isValidHexColor(raw)) return { error: "> *Couleur invalide. Utilisez un format hexadécimal : `#5865f2`.*" }
-    next.color = raw && isValidHexColor(raw) ? raw.toLowerCase() : null
+    const picked = readColorPicker(interaction, "value")
+    if (picked === undefined) return { error: "> *Couleur non reçue. Mettez à jour votre client Discord puis réessayez.*" }
+    next.color = picked === null ? null : rgbToHex(picked)
     return next
   }
   if (action === "footer") {
