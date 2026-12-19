@@ -138,7 +138,8 @@ npm run start:alone:wb
 Prerequisites in alone mode (section C of `.env`):
 - `BOT_TOKEN` → required.
 - `PREFIX`, `BOT_NAME`, `BOT_STATUS`, `BOT_COLOR`, `MODULES` → optional.
-- `OWNER_ID` → Discord admin IDs (dev commands).
+- `OWNER_ID` → Discord IDs of **developers** (dev commands, including `eval`, which grants access to the machine). The bot owner on the Core (`owner_zenode_id`) only gets "owner" commands (`own-config`), never `eval`.
+- `DISABLE_EVAL=true` → fully disables `eval` (recommended in production). Every use of a restricted command, allowed or denied, is logged (`[Security]`), and secrets (token, keys, Mongo URI) are redacted from outputs.
 - `APPLICATION_EMOJIS` → custom emojis as a JSON object of snowflake IDs (`{"cancel":"123…","check":"456…"}`, keys: `cancel`, `add`, `settings`, `power`, `pin`, `people`, `loop`, `file`, `cog`, `check`). Optional: without it the bot resolves its emojis on startup — first its Discord **application emojis**, then the **emoji pack of one guild** it is in (names identical to the keys, case-insensitive). The variable only forces/overrides IDs. Unicode fallback for keys that cannot be found.
 
 In alone mode `--config` is ignored: to relaunch a bot from its config file, use `npm run start:bot -- --config configs/{bot_id}.json` instead.
