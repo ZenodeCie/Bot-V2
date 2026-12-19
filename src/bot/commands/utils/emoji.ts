@@ -1,6 +1,7 @@
 import { ApplicationCommandOptionType, EmbedBuilder, PermissionFlagsBits, type Client, type Message } from "discord.js"
+import { uiHeader, uiNormalize } from "../../utils/ui.js"
 import buildErrorEmbed from "../../utils/errorEmbed.js"
-import { appEmojiHeading, appEmojiText } from "../../utils/appEmojis.js"
+import { appEmojiText } from "../../utils/appEmojis.js"
 
 const CUSTOM_EMOJI_REGEX = /<a?:\w{2,32}:\d{17,20}>/g
 
@@ -102,15 +103,14 @@ export default {
     const embed = new EmbedBuilder()
       .setTitle(" ")
       .setDescription(
-        `${appEmojiHeading("add", `Emojis ajoutés (${added.length}/${custom.length})`)}\n` +
+        uiNormalize(`${uiHeader("add", `Emojis ajoutés (${added.length}/${custom.length})`)}\n` +
           `> ***Ajoutés :** ${added.join(" ")}*\n` +
           (failed.length > 0
             ? `> ***Échecs (${failed.length}) :**\n> ${failed.map((f) => `\`${f.name}\` : ${f.error}`).join("\n> ")}`
             : "") +
           (unicodeOnes.length > 0
             ? `\n> *${appEmojiText("cancel")} Emojis unicode ignorés (impossible de les ajouter) : ${unicodeOnes.join(" ")}*`
-            : "")
-      )
+            : "")))
       .setColor(0x2b2d31)
 
     return _message.reply({ embeds: [embed] })
