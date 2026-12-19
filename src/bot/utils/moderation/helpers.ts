@@ -47,6 +47,22 @@ export function resolveChannelIdFromArg(arg: string): string | null {
   return null
 }
 
+export function resolveRoleIdFromArg(arg: string): string | null {
+  const trimmed = arg.trim()
+  const mention = /^<@&(\d{17,20})>$/.exec(trimmed)
+  if (mention) return mention[1]
+  if (/^\d{17,20}$/.test(trimmed)) return trimmed
+  return null
+}
+
+/** Rôle par mention, ID ou nom exact (insensible à la casse). */
+export function findRole(guild: Guild, arg: string) {
+  const id = resolveRoleIdFromArg(arg)
+  if (id) return guild.roles.cache.get(id) ?? null
+  const name = arg.trim().toLowerCase()
+  return name ? (guild.roles.cache.find((role) => role.name.toLowerCase() === name) ?? null) : null
+}
+
 export function extractReason(args: string[], fromIndex: number): string {
   const reason = args.slice(fromIndex).join(" ").trim()
   return reason || "Aucune raison fournie"
