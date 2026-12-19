@@ -9,8 +9,7 @@ import {
   resolveTarget,
 } from "../../utils/moderation/helpers.js"
 import { createCase, findActiveCase, logModCase, recordDenied, recordFailed } from "../../utils/moderation/cases.js"
-import { ACTION_LABELS } from "../../utils/moderation/schema.js"
-import { appEmojiHeading } from "../../utils/appEmojis.js"
+import { uiCode, uiField, uiHeader, uiLines } from "../../utils/ui.js"
 
 export default {
   name: "untimeout",
@@ -69,12 +68,14 @@ export default {
         embeds: [
           {
             title: " ",
-            description:
-              `${appEmojiHeading("check", "Exclusion retirée")}\n` +
-              `> ***Utilisateur :** ${target.username} (\`${target.id}\`)*\n` +
-              `> ***Raison :** ${reason}*\n` +
-              `> ***Case :** ${c.caseIdFormatted}*` +
-              (previousTimeout ? `\n> ***Exclusion d'origine :** ${previousTimeout.caseIdFormatted} (toujours consultable)*` : ""),
+            description: uiLines(
+              uiHeader("check", "Exclusion retirée"),
+              "",
+              uiField(null, "Utilisateur", `${target.username} (\`${target.id}\`)`),
+              uiField(null, "Raison", reason),
+              uiField(null, "Case", uiCode(c.caseIdFormatted)),
+              previousTimeout && uiField(null, "Exclusion d'origine", `${previousTimeout.caseIdFormatted} (toujours consultable)`)
+            ),
             color: 0x2ecc71,
           },
         ],
