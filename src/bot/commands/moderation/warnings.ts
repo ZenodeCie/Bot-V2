@@ -13,7 +13,7 @@ import {
   handlePageNav,
   type PageRenderResult,
 } from "../../utils/moderation/pagination.js"
-import { appEmojiHeading } from "../../utils/appEmojis.js"
+import { uiCode, uiField, uiHeader, uiHint, uiLines } from "../../utils/ui.js"
 
 const PER_PAGE = 5
 
@@ -30,23 +30,25 @@ async function renderWarningsPage(guildId: string, userId: string, page: number)
     const status = w.revoked
       ? `**Révoqué** — par <@${w.revokedBy ?? "inconnu"}> le ${formatDate(w.revokedAt ?? w.timestamp)}`
       : "**Actif**"
-    return (
-      `### ${w.warningIdFormatted} — ${status}\n` +
-      `> ***Raison :** ${w.reason}*\n` +
-      `> ***Modérateur :** <@${w.moderatorId}>*\n` +
-      `> ***Date :** ${formatDate(w.timestamp)} (<t:${Math.floor(w.timestamp / 1000)}:R>)*\n` +
-      `> ***Case :** ${w.caseIdFormatted}*` +
-      (w.revoked ? `\n> ***Raison de révocation :** ${w.revokeReason ?? "—"}*` : "")
+    return uiLines(
+      `### ${w.warningIdFormatted} · ${status}`,
+      uiField(null, "Raison", w.reason),
+      uiField(null, "Modérateur", `<@${w.moderatorId}>`),
+      uiField(null, "Case", uiCode(w.caseIdFormatted)),
+      w.revoked && uiField(null, "Raison de révocation", w.revokeReason ?? "—"),
+      uiHint(`${formatDate(w.timestamp)} · <t:${Math.floor(w.timestamp / 1000)}:R>`)
     )
   })
 
   const embed = {
     title: " ",
-    description:
-      `${appEmojiHeading("file", `Avertissements de ${username} (\`${userId}\`)`)}\n` +
-      `> ***Total :** ${all.length} • Actifs : ${active} • Révoqués : ${revoked}*\n\n` +
-      (lines.join("\n\n") || "> *Aucun avertissement.*") +
-      `\n\n> ***Page :** ${safe + 1}/${totalPages}*`,
+    description: uiLines(
+      uiHeader("file", `Avertissements de ${username}`, `<@${userId}> · page ${safe + 1}/${totalPages}`),
+      "",
+      uiField(null, "Total", `${uiCode(all.length)} · ${uiCode(`${active} actif${active > 1 ? "s" : ""}`)} · ${uiCode(`${revoked} révoqué${revoked > 1 ? "s" : ""}`)}`),
+      "",
+      lines.join("\n\n") || uiHint("Aucun avertissement")
+    ),
     color: 0xf4e00b,
   }
 
