@@ -8,6 +8,7 @@ import {
 import { createCase, logModCase } from "../../utils/moderation/cases.js"
 import { Warning } from "../../utils/moderation/schema.js"
 import { appEmojiHeading } from "../../utils/appEmojis.js"
+import { uiCode, uiField, uiHeader, uiLines, uiQuote } from "../../utils/ui.js"
 
 export default {
   name: "clearwarnings",
@@ -49,10 +50,12 @@ export default {
       embeds: [
         {
           title: " ",
-          description:
-            `${appEmojiHeading("pin", "Confirmation requise")}\n` +
-            `> *Vous vous apprêtez à révoquer **${active.length}** avertissement(s) de **${target.username}** (\`${target.id}\`).*\n` +
-            `> *Chaque avertissement restera **visible** dans l'historique avec le statut **Révoqué**.*`,
+          description: uiLines(
+            uiHeader("pin", "Confirmation requise"),
+            "",
+            uiQuote(`Vous vous apprêtez à révoquer **${active.length}** avertissement(s) de **${target.username}** (\`${target.id}\`).`),
+            uiQuote(`Chaque avertissement restera **visible** dans l'historique avec le statut **Révoqué**.`)
+          ),
           color: 0xf47c0b,
         },
       ],
@@ -141,12 +144,14 @@ export default {
         embeds: [
           {
             title: " ",
-            description:
-              `${appEmojiHeading("cancel", "Avertissements révoqués")}\n` +
-              `> ***Utilisateur :** <@${userId}>*\n` +
-              `> ***Avertissements révoqués :** ${warnings.length}*\n` +
-              `> ***Case :** ${c.caseIdFormatted}*\n` +
-              `> *Chaque avertissement reste consultable avec le statut **Révoqué**.*`,
+            description: uiLines(
+              uiHeader("cancel", "Avertissements révoqués"),
+              "",
+              uiField(null, "Utilisateur", `<@${userId}>`),
+              uiField(null, "Avertissements révoqués", uiCode(warnings.length)),
+              uiField(null, "Case", uiCode(c.caseIdFormatted)),
+              uiQuote(`Chaque avertissement reste consultable avec le statut **Révoqué**.`)
+            ),
             color: 0xf4e00b,
           },
         ],
