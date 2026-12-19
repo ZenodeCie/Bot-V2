@@ -1,6 +1,4 @@
 import {
-  ActionRowBuilder,
-  ButtonBuilder,
   ButtonStyle,
   ChannelSelectMenuBuilder,
   ChannelType,
@@ -12,7 +10,7 @@ import {
   type MessageComponentInteraction,
 } from "discord.js"
 import { PUNISHMENT_LABELS, type Punishment } from "../../antiraid/schema.js"
-import { appEmojiComponent, appEmojiHeading, appEmojiText } from "../../appEmojis.js"
+import { appEmojiComponent } from "../../appEmojis.js"
 import formatTime from "../../formatTime.js"
 import { ModerationConfig, getModerationConfig } from "../../moderation/schema.js"
 import {
@@ -21,30 +19,33 @@ import {
   getConfig as getBlacklistConfig,
   type BlacklistPunishment,
 } from "../../blacklist/schema.js"
-import { COMPONENTS_V2_FLAGS, CONTAINER_ACCENT } from "../components.js"
 import { CFG_BACK, CFG_BL_CHANNEL, CFG_BL_PUNISH, CFG_BL_TOGGLE, CFG_ML_CHANNEL, CFG_ML_OFF } from "../constants.js"
 import { appendBackButton, configUpdatePayload } from "../components.js"
-
-function channelMention(channelId: string | null): string {
-  return channelId ? `<#${channelId}>` : "*Aucun*"
-}
-
-function onOff(enabled: boolean): string {
-  return enabled ? `${appEmojiText("check")} Activé` : `${appEmojiText("cancel")} Désactivé`
-}
+import { stateAccent, uiChannel, uiCode, uiField, uiHeader, uiLines, uiSection, uiStatus } from "../../ui.js"
 
 export async function buildModlogContainer(_client: Client, guild: Guild): Promise<ContainerBuilder[]> {
   const modConfig = await getModerationConfig(guild.id)
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(appEmojiHeading("file", "Logs de modération")))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
+  const container = new ContainerBuilder().setAccentColor(stateAccent(Boolean(modConfig.logChannelId)))
   container.addTextDisplayComponents((t) =>
-    t.setContent(
-      `> *Salon où sont enregistrées les actions de modération (ban, kick, warn, etc.).*\n\n` +
-        `> ${appEmojiText("file")} **Salon actuel :** ${channelMention(modConfig.logChannelId)}`
-    )
+    t.setContent(uiHeader("file", "Logs de modération", "Historique des bans, kicks, warns et autres sanctions"))
   )
   container.addSeparatorComponents((s) => s.setDivider(true))
+  const status = uiLines(
+    uiSection("file", "Salon de logs"),
+    uiField(null, "État", uiStatus(Boolean(modConfig.logChannelId))),
+    uiField(null, "Salon", uiChannel(modConfig.logChannelId))
+  )
+  if (modConfig.logChannelId) {
+    container.addSectionComponents((section) =>
+      section
+        .addTextDisplayComponents((t) => t.setContent(status))
+        .setButtonAccessory((btn) =>
+          btn.setCustomId(CFG_ML_OFF).setLabel("Désactiver").setEmoji(appEmojiComponent("cancel")).setStyle(ButtonStyle.Danger)
+        )
+    )
+  } else {
+    container.addTextDisplayComponents((t) => t.setContent(status))
+  }
   container.addActionRowComponents((row) =>
     row.setComponents(
       new ChannelSelectMenuBuilder()
@@ -54,47 +55,41 @@ export async function buildModlogContainer(_client: Client, guild: Guild): Promi
         .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
     )
   )
-  if (modConfig.logChannelId) {
-    container.addActionRowComponents((row) =>
-      row.setComponents(
-        new ButtonBuilder()
-          .setCustomId(CFG_ML_OFF)
-          .setLabel("Désactiver les logs")
-          .setEmoji(appEmojiComponent("cancel"))
-          .setStyle(ButtonStyle.Danger)
-      )
-    )
-  }
   return [container]
 }
 
 export async function buildBlacklistContainer(_client: Client, guild: Guild): Promise<ContainerBuilder[]> {
   const blConfig = await getBlacklistConfig(guild.id)
-  const container = new ContainerBuilder().setAccentColor(CONTAINER_ACCENT)
-  container.addTextDisplayComponents((t) => t.setContent(appEmojiHeading("cancel", "Blacklist")))
-  container.addSeparatorComponents((s) => s.setSpacing(1))
-  container.addTextDisplayComponents((t) =>
-    t.setContent(
-      `> *Sanction automatique des membres présents en blacklist à leur arrivée.*\n\n` +
-        `> **État :** ${onOff(blConfig.enabled)}\n` +
-        `> **Sanction :** ${PUNISHMENT_LABELS[blConfig.punishment as Punishment] ?? blConfig.punishment}\n` +
-        `> **Durée :** ${blConfig.duration > 0 ? formatTime(blConfig.duration) : "—"}\n` +
-        `> ${appEmojiText("file")} **Salon de logs :** ${channelMention(blConfig.logChannel)}`
-    )
-  )
-  container.addSeparatorComponents((s) => s.setDivider(true))
+  const container = new ContainerBuilder().setAccentColor(stateAccent(blConfig.enabled))
   container.addSectionComponents((section) =>
     section
-      .addTextDisplayComponents((t) => t.setContent("**Activer / Désactiver**"))
+      .addTextDisplayComponents((t) =>
+        t.setContent(
+          uiLines(
+            uiHeader("cancel", "Blacklist", "Sanction automatique des membres blacklistés à leur arrivée"),
+            "",
+            uiField(null, "État", uiStatus(blConfig.enabled))
+          )
+        )
+      )
       .setButtonAccessory((btn) =>
         btn
           .setCustomId(CFG_BL_TOGGLE)
-          .setEmoji(appEmojiComponent(blConfig.enabled ? "power" : "check"))
+          .setLabel(blConfig.enabled ? "Désactiver" : "Activer")
+          .setEmoji(appEmojiComponent("power"))
           .setStyle(blConfig.enabled ? ButtonStyle.Danger : ButtonStyle.Success)
       )
   )
-  container.addSeparatorComponents((s) => s.setSpacing(1))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("settings")} **Sanction au join**`))
+  container.addSeparatorComponents((s) => s.setDivider(true))
+  container.addTextDisplayComponents((t) =>
+    t.setContent(
+      uiLines(
+        uiSection("settings", "Sanction au join"),
+        uiField(null, "Sanction", uiCode(PUNISHMENT_LABELS[blConfig.punishment as Punishment] ?? blConfig.punishment)),
+        blConfig.duration > 0 && uiField(null, "Durée", uiCode(formatTime(blConfig.duration)))
+      )
+    )
+  )
   container.addActionRowComponents((row) =>
     row.setComponents(
       new StringSelectMenuBuilder()
@@ -109,8 +104,10 @@ export async function buildBlacklistContainer(_client: Client, guild: Guild): Pr
         )
     )
   )
-  container.addSeparatorComponents((s) => s.setSpacing(1))
-  container.addTextDisplayComponents((t) => t.setContent(`${appEmojiText("file")} **Salon de logs**`))
+  container.addSeparatorComponents((s) => s.setDivider(true))
+  container.addTextDisplayComponents((t) =>
+    t.setContent(uiLines(uiSection("file", "Salon de logs"), uiField(null, "Actuel", uiChannel(blConfig.logChannel))))
+  )
   container.addActionRowComponents((row) =>
     row.setComponents(
       new ChannelSelectMenuBuilder()
