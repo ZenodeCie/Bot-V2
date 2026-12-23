@@ -1,328 +1,695 @@
-# ZenodeBots — VM Host
+<p align="center">
+  <img src="assets/logo.png" alt="ZenodeBots logo" width="60" height="60">
+</p>
 
-![version](https://img.shields.io/badge/version-2.3.0-blue) ![Node](https://img.shields.io/badge/node-18%2B-green)
+<h1 align="center">ZenodeBots — VM Host</h1>
 
-Multi-bot orchestration agent for a Linux VM. A **host** process stays alive, talks to the `dfb-vm-core` (WebSocket + REST), and launches **N isolated Discord processes** via PM2.
+<p align="center">
+  <img src="https://img.shields.io/badge/version-2.3.0-blue?style=for-the-badge" alt="Version 2.3.0">
+  <img src="https://img.shields.io/badge/Node.js-18%2B-green?style=for-the-badge&logo=nodedotjs" alt="Node.js 18+">
+  <img src="https://img.shields.io/badge/TypeScript-Powered-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript">
+  <img src="https://img.shields.io/badge/PM2-Process_Manager-2B037A?style=for-the-badge" alt="PM2">
+</p>
 
-The Discord bot (commands, modules, events) is a **template**: each instance reads `configs/{bot_id}.json` and only enables `config.modules`.
+<p align="center">
+  <strong>A multi-bot Discord orchestration system for Linux VMs.</strong>
+  <br>
+  A central agent that communicates with the Core and drives multiple isolated Discord instances.
+</p>
 
-> 🇫🇷 Version française : [README.md](README.md)
+<p align="center">
+  <a href="#overview">Overview</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#installation">Installation</a> ·
+  <a href="#configuration">Configuration</a> ·
+  <a href="#security">Security</a>
+</p>
+
+<p align="center">
+  🇫🇷 Version française : <a href="README.md">README.md</a>
+</p>
 
 ---
 
-## 1. Who does what? (Worker ↔ Core)
+## Overview
 
-The system is split into **two roles** running on different VMs:
+**ZenodeBots — VM Host** is an orchestration agent designed to host and manage multiple Discord bots on one or more Linux virtual machines.
 
-| Role | Machine | Role in the system |
-| --- | --- | --- |
-| **Core** | `dfb-vm-core` | The **brain**: the website, central MongoDB, OAuth, load-balancer. It **decides** which bots run where and sends them orders. |
-| **Worker** (this repo) | `vm-freebots-01`, … | The **arms**: hosts and launches the Discord bots. It **executes** the orders received from the Core. |
+It is built around a main process, called the **Host**, which keeps a permanent connection to the `dfb-vm-core` Core.
 
-This repo does **not** implement the Core: it is only a **client** (the Worker agent connects to the Core).
+The Host receives instructions from the Core and drives the Discord instances through **PM2**.
 
-### How the two VMs talk to each other
+Each bot runs in its own isolated process with an independent configuration.
 
-Two channels are used, both configured in `.env`:
+### Key features
+
+- Manage multiple Discord bots from a single VM.
+- Permanent WebSocket connection to the Core.
+- HTTP communication with the Core REST API.
+- Start, stop, restart and delete bots.
+- Per-bot configuration management.
+- Remote configuration upload.
+- Bot log retrieval.
+- Monitoring of the actual state of each instance.
+- Automatic restarts and process management through PM2.
+- Data and configuration isolation between bots.
+
+> The Discord bot is designed as a template: each instance loads its own configuration and only enables the requested modules.
+
+---
+
+## Architecture
+
+The system relies on two separate components running on different virtual machines.
+
+| Component | Machine | Responsibility |
+|---|---|---|
+| **Core** | `dfb-vm-core` | The brain of the system: website, central MongoDB, OAuth, load balancer and orchestration. |
+| **Worker** | `vm-freebots-01`, etc. | Runs the Discord bots and manages processes through PM2. |
+
+The Core decides which bots should run and on which VM. The Worker receives the instructions and executes them.
+
+**This repository contains only the Worker.** It does not contain the Core implementation.
+
+### Core ↔ Worker communication
+
+Two channels connect the machines:
 
 ```text
-                     ┌───────────────────────┐
-                     │     VM CORE (brain)    │
-                     │  REST API : :3000      │
-                     │  WebSocket: :3000/ws   │
-                     └───────┬───────────▲────┘
-                             │           │
-                      REST   │           │  WebSocket (real-time orders)
-                      (HTTP) │           │  (start/stop/restart/delete,
-                             │           │   config_upload, logs…)
-                     ┌───────▼───────────┴────┐
-                     │  VM WORKER (arms)      │
-                     │  Host agent (PM2)      │
-                     │   └── bot A (PM2)      │
-                     │   └── bot B (PM2)      │
-                     └────────────────────────┘
+                 ┌────────────────────────────┐
+                 │         CORE VM            │
+                 │                            │
+                 │  REST API :3000            │
+                 │  WebSocket :3000/ws        │
+                 │                            │
+                 │  Authentication            │
+                 │  Orchestration             │
+                 │  Bot management            │
+                 └─────────────┬──────────────┘
+                               │
+                 ┌─────────────┴──────────────┐
+                 │                            │
+             REST / HTTP                 WebSocket
+                 │                            │
+                 ▼                            ▼
+                 ┌────────────────────────────┐
+                 │         WORKER VM          │
+                 │                            │
+                 │        Host Agent          │
+                 │            │               │
+                 │           PM2              │
+                 │        ┌───┴───┐           │
+                 │        ▼       ▼           │
+                 │      Bot A   Bot B         │
+                 │                            │
+                 └────────────────────────────┘
 ```
 
-- **REST (HTTP)**: the Worker makes normal requests to the Core (health, stats, real bot status). Variable: `CORE_API_URL`.
-- **WebSocket**: a **persistent** connection that stays open. The Core pushes its orders through it (start/stop bots, config upload, log requests) and the Worker replies in real time. Variable: `CORE_WS_URL` (auto-derived from `CORE_API_URL` if absent).
+**REST API**
 
-At every exchange, the Worker identifies itself with two `.env` values:
-- `API_KEY` → the user key (linked to `VM_TYPE`: free or premium).
-- `VM_HOST` → the **unique name** of this machine, which lets the Core route orders to **this** exact VM.
+Used for standard HTTP requests:
 
-> ⚠️ Without a correct `VM_HOST` in the WebSocket URL, the VM is invisible to targeted start/stop from the Core.
+- Core health checks.
+- Statistics retrieval.
+- Synchronisation of the actual bot state.
+- Authenticated communication with the API.
+
+Variable: `CORE_API_URL`.
+
+**WebSocket**
+
+Keeps a permanent connection between the Core and the Worker.
+
+It is used to receive the following commands:
+
+- `start`
+- `stop`
+- `restart`
+- `delete`
+- `config_upload`
+- `bot_logs_request`
+
+Variable: `CORE_WS_URL`.
+
+If this variable is not set, it is derived automatically from `CORE_API_URL`.
+
+### Worker identification
+
+Each Worker identifies itself to the Core with three values:
+
+| Variable | Description |
+|---|---|
+| `API_KEY` | Authentication key tied to the VM type. |
+| `VM_HOST` | Unique identifier of the virtual machine. |
+| `VM_TYPE` | Machine type: free or premium. |
+
+> **Important:** `VM_HOST` must exactly match the identifier registered on the Core. Otherwise, targeted commands may not reach the right machine.
 
 ---
 
-## 2. Startup modes (at a glance)
+## Run modes
 
-The project can be launched several ways depending on the context. Summary table, detailed below.
+The project offers several start modes depending on your environment.
 
-| Mode | Command | Compiles? | What for? |
-| --- | --- | --- | --- |
-| **Build** | `npm run build` | ✅ | Compiles TypeScript → `dist/` |
-| **Host (prod, via PM2)** | `npm run pm2:start` | ❌ (run build before) | Full agent connected to the Core, managing N bots. |
-| **Host (prod, direct)** | `npm start` | ❌ (run build before) | Full agent without PM2 wrapper. |
-| **Dev (watch)** | `npm run dev` | ✅ (continuous) | Compiles continuously while you code. |
-| **Single bot (alone)** | `npm run start:alone` | ✅ (compiles first) | One bot, without Core or agent (local dev/test). |
-| **Single bot (alone wb)** | `npm run start:alone:wb` | ❌ (wb = without build) | Same but without recompiling (runs the existing `dist/`). |
+| Mode | Command | Description |
+|---|---|---|
+| Build | `npm run build` | Compiles TypeScript to `dist/`. |
+| Host Production | `npm run pm2:start` | Starts the full agent through PM2. |
+| Host Direct | `npm start` | Starts the Host agent directly. |
+| Development | `npm run dev` | Recompiles automatically on every change. |
+| Bot Alone | `npm run start:alone` | Starts a bot independently of the Core. |
+| Bot Alone WB | `npm run start:alone:wb` | Starts a bot without recompiling. |
 
-> `wb` = **w**ithout **b**uild. Handy to quickly restart an already-compiled `dist/` without waiting for `tsc`.
+`wb` stands for **Without Build**: the project uses what is already in `dist/`.
 
----
+### Development
 
-### 2.1 Dev mode
-
-Purpose: compile continuously while you change the code.
+To compile automatically during development:
 
 ```bash
-npm run dev        # runs "tsc --watch": recompiles automatically on every save
+npm run dev
 ```
 
-> `dev` compiles **continuously** but does not run anything. Launch your processes in another terminal afterwards:
-> - the host agent: `npm start`
-> - or a single bot: `npm run start:alone` / `npm run start:alone:wb`
+This command runs TypeScript in watch mode.
 
-### 2.2 Production mode (host agent connected to the Core)
+It does not start the agent or a bot.
 
-Purpose: the full agent, connected to the Core, orchestrating N bots in PM2.
+In another terminal, run:
 
 ```bash
-# 1. Compile once
-npm run build
-
-# 2. Create / complete the .env (see below)
-cp .env.example .env
-
-# 3. Launch the agent via PM2 (recommended in prod)
-npm run pm2:start
-pm2 save          # so PM2 restarts it on reboot
-
-# Alternative: run directly without PM2 (less recommended in prod)
 npm start
 ```
 
-Check that the agent **stays** online (not `errored`):
+Or, to start a bot on its own:
+
+```bash
+npm run start:alone
+```
+
+### Production
+
+To start the Worker in production:
+
+```bash
+# Build the project
+npm run build
+
+# Prepare the configuration
+cp .env.example .env
+
+# Start the agent with PM2
+npm run pm2:start
+
+# Save the PM2 process list
+pm2 save
+```
+
+Then check that the process is running:
 
 ```bash
 pm2 ls
 pm2 logs zenode-vm-host --lines 50 --nostream
 ```
 
-If the job crashes with `Missing required environment variable CORE_API_URL`, the `.env` is missing or not read (PM2's working directory must be the repo root).
+The agent should stay `online`.
 
-> ⚠️ The `.env` must be **at the repo root** and completed **before** `pm2 start`.
+> The `.env` file must exist at the repository root and be configured before starting PM2.
 
-Useful PM2 scripts:
+### Alone mode
 
-```bash
-npm run pm2:stop     # stops the agent
-npm run pm2:logs     # follows the agent logs
-pm2 restart zenode-vm-host   # after editing the .env
-```
-
-### 2.3 "alone" mode (a single bot, no Core, no agent)
-
-Purpose: test **one** bot locally, without the Core VM nor the host agent. Useful during development.
-
-This mode reads the token and config directly from `.env` (section C variables), **not** from `configs/{bot_id}.json`.
+Alone mode starts a single bot without connecting to the Core or starting the Host agent.
 
 ```bash
-# Compiles then runs the bot in alone mode
+# Build, then start the bot
 npm run start:alone
 
-# Without recompiling (runs the already-built dist/)
+# Start the bot without rebuilding
 npm run start:alone:wb
 ```
 
-Prerequisites in alone mode (section C of `.env`):
-- `BOT_TOKEN` → required.
-- `PREFIX`, `BOT_NAME`, `BOT_STATUS`, `BOT_COLOR`, `MODULES` → optional.
-- `OWNER_ID` → Discord IDs of **developers** (dev commands, including `eval`, which grants access to the machine). The bot owner on the Core (`owner_zenode_id`) only gets "owner" commands (`own-config`), never `eval`.
-- `MAINTENANCE=true` (+ optional `MAINTENANCE_MESSAGE`) → commands answer with a maintenance message, except for developers.
-- `DISABLE_EVAL=true` → fully disables `eval` (recommended in production). Every use of a restricted command, allowed or denied, is logged (`[Security]`), and secrets (token, keys, Mongo URI) are redacted from outputs.
-- `APPLICATION_EMOJIS` → custom emojis as a JSON object of snowflake IDs (`{"cancel":"123…","check":"456…"}`, keys: `cancel`, `add`, `settings`, `power`, `pin`, `people`, `loop`, `file`, `cog`, `check`). Optional: without it the bot resolves its emojis on startup — first its Discord **application emojis**, then the **emoji pack of one guild** it is in (names identical to the keys, case-insensitive). The variable only forces/overrides IDs. Unicode fallback for keys that cannot be found.
+This mode reads the variables directly from `.env`, including `BOT_TOKEN`.
 
-In alone mode `--config` is ignored: to relaunch a bot from its config file, use `npm run start:bot -- --config configs/{bot_id}.json` instead.
+The `--config` parameter is ignored in this mode.
 
----
+To start a bot with a specific JSON configuration, use:
 
-## 3. Prerequisites
-
-- Ubuntu (or another Linux) with **Node.js 18+** (20 recommended).
-- **PM2** already installed (`pm2 -v`). No need to re-run `npm install -g pm2` if the command exists (on this VM it is in `/usr/bin/pm2`, installed as root → `EACCES` as user). Otherwise: `sudo npm install -g pm2`.
-- Network access to the Core (`API_PORT` in prod = 3000).
-- An `API_KEY` = `API_KEY_VM_BOTS_FREE` or `API_KEY_VM_BOTS_PREMIUM` from the Core.
-- A **`.env` file at the repo root** (required before `pm2 start`).
-
-Enable the **Privileged Gateway Intents** (Message Content, Server Members, Presence) on each Discord application. The template clearly logs intent errors (the Core dashboard parses those logs).
+```bash
+npm run start:bot -- --config configs/{bot_id}.json
+```
 
 ---
 
-## 4. Installation
+## Requirements
+
+Before you begin, make sure you have:
+
+- Ubuntu or another Linux distribution.
+- Node.js 18 or later (Node.js 20 recommended).
+- npm.
+- PM2 installed.
+- Network access to the Core.
+- A valid API key.
+- A configured `.env` file at the project root.
+
+### Installing PM2
+
+First check whether PM2 is already installed:
+
+```bash
+pm2 -v
+```
+
+If needed:
+
+```bash
+sudo npm install -g pm2
+```
+
+### Discord Developer Portal
+
+Discord applications need the following **Privileged Gateway Intents**:
+
+- Message Content Intent.
+- Server Members Intent.
+- Presence Intent.
+
+Enable them in the Discord Developer Portal for each application concerned.
+
+---
+
+## Installation
+
+Clone the repository and install the dependencies:
 
 ```bash
 git clone https://github.com/ZenodeCie/Bot-V2.git
 cd Bot-V2
 npm install
-cp .env.example .env    # then edit the .env
 ```
 
-Edit `.env` (detailed steps are inside the file itself; everything is commented). Essential variables:
+Then create your configuration file:
+
+```bash
+cp .env.example .env
+```
+
+Open `.env` and fill in the required variables.
+
+---
+
+## Configuration
+
+### Main variables
 
 ```env
 CORE_API_URL=http://IP_OR_HOST:3000
-CORE_WS_URL=ws://IP_OR_HOST:3000/ws    # optional, derived if absent
-API_KEY=...
+CORE_WS_URL=ws://IP_OR_HOST:3000/ws
+
+API_KEY=YOUR_API_KEY
 VM_HOST=vm-freebots-01
 VM_TYPE=vm-bots-free
 ```
 
-**Never commit** `.env` or `configs/*.json` (as `.gitignore` already does).
+| Variable | Required | Description |
+|---|---|---|
+| `CORE_API_URL` | Yes | Core API URL. |
+| `CORE_WS_URL` | No | Core WebSocket URL, derived automatically if absent. |
+| `API_KEY` | Yes | Worker authentication key. |
+| `VM_HOST` | Yes | Unique VM identifier. |
+| `VM_TYPE` | Yes | VM type: free or premium. |
 
-`MONGODB_URI` is **optional**. If set, all bot processes share the same database (`MONGODB_DB`, default `znd`) and isolate their documents through the `botId` field. The host agent does not connect to Mongo.
+### Bot configuration
 
-Old `znd_{bot_id}` databases can be merged once (bots stopped):
+Each bot has its own file:
+
+```text
+configs/
+├── bot00001.json
+├── bot00002.json
+└── bot00003.json
+```
+
+Each instance only loads the modules listed in `config.modules`.
+
+Discord tokens are stored in the individual configuration files and must never be published.
+
+### Alone mode variables
+
+| Variable | Description |
+|---|---|
+| `BOT_TOKEN` | Discord token (required). |
+| `PREFIX` | Command prefix. |
+| `BOT_NAME` | Bot name. |
+| `BOT_STATUS` | Discord status. |
+| `BOT_COLOR` | Colour used in embeds. |
+| `MODULES` | Modules to enable. |
+| `OWNER_ID` | Discord IDs of authorised developers. |
+| `MAINTENANCE` | Turns maintenance mode on or off. |
+| `MAINTENANCE_MESSAGE` | Message shown during maintenance. |
+| `DISABLE_EVAL` | Disables the `eval` command. |
+| `APPLICATION_EMOJIS` | JSON configuration of custom emojis. |
+
+### Command security
+
+`OWNER_ID` lists the developers allowed to use sensitive commands, including `eval`.
+
+The bot owner on the Core side (`owner_zenode_id`) only has access to owner commands, such as `own-config`.
+
+They do not automatically get developer privileges.
+
+`DISABLE_EVAL=true` disables the `eval` command entirely.
+
+Use of restricted commands is logged. Secrets are masked in the relevant outputs.
+
+### MongoDB
+
+The MongoDB connection is optional.
+
+If `MONGODB_URI` is set, bot processes share the same database, with documents isolated by the `botId` field.
+
+| Variable | Description |
+|---|---|
+| `MONGODB_URI` | MongoDB connection URI. |
+| `MONGODB_DB` | Database name, `znd` by default. |
+
+The Host agent does not connect to MongoDB directly.
+
+To merge the legacy `znd_{bot_id}` databases:
 
 ```bash
 npm run migrate:mongo
 ```
 
+Run this migration with the bots stopped.
+
 ---
 
-## 5. Architecture
+## Code structure
 
 ```text
 src/
-├── host/                 # VM agent (main process, PM2 name = zenode-vm-host)
-│   ├── index.ts          # Boot, health, orphan cleanup, stats loops
-│   ├── protocol.ts       # Typed WS/REST payloads (source of truth)
-│   ├── wsClient.ts       # Core WS + 25s ping + exponential reconnect
-│   ├── restClient.ts     # REST X-API-Key
-│   ├── pm2Manager.ts     # start/stop/restart/delete/logs (execFile, never shell)
-│   ├── handlers.ts       # bot_command, config_upload, bot_logs_request
-│   └── reporter.ts       # POST /vms/stats + /real-status
-├── bot/                  # Discord template (1 PM2 process per bot)
-│   ├── index.ts          # --config, modules, heartbeat, graceful shutdown
-│   ├── config.ts         # Token / prefix / color from JSON (not BOT_TOKEN .env)
-│   ├── modules.ts        # Core keys → repo folders mapping
-│   └── commands|events|utils
-└── shared/               # bot_id, shape of the JSON config
+├── host/
+│   ├── index.ts
+│   ├── protocol.ts
+│   ├── wsClient.ts
+│   ├── restClient.ts
+│   ├── pm2Manager.ts
+│   ├── handlers.ts
+│   └── reporter.ts
+│
+├── bot/
+│   ├── index.ts
+│   ├── config.ts
+│   ├── modules.ts
+│   ├── commands/
+│   ├── events/
+│   └── utils/
+│
+└── shared/
 ```
 
-Each bot = one PM2 fork, one token, one RAM cap (`--max-memory-restart`). No multiplexed discord.js client.
+### Host
+
+The `host/` folder contains the main agent:
+
+| File | Responsibility |
+|---|---|
+| `index.ts` | Startup, checks, cleanup and statistics. |
+| `protocol.ts` | REST and WebSocket payload definitions. |
+| `wsClient.ts` | WebSocket connection, ping and automatic reconnection. |
+| `restClient.ts` | HTTP communication with `X-API-Key` authentication. |
+| `pm2Manager.ts` | PM2 process management. |
+| `handlers.ts` | Handling of commands received from the Core. |
+| `reporter.ts` | Sending statistics and actual bot state. |
+
+### Bot
+
+The `bot/` folder contains the Discord template used by every instance.
+
+| File | Responsibility |
+|---|---|
+| `index.ts` | Initialisation, module loading and graceful shutdown. |
+| `config.ts` | Loading settings from JSON. |
+| `modules.ts` | Mapping between Core modules and repository modules. |
+| `commands/` | Discord commands. |
+| `events/` | Discord events. |
+| `utils/` | Utility functions. |
+
+### Instance isolation
+
+Each bot runs in its own PM2 process. This means:
+
+- One process per bot.
+- An independent Discord token.
+- A dedicated configuration.
+- A separate data space.
+- A configurable memory limit.
+- An independent lifecycle.
+
+No Discord.js client is shared between instances.
 
 ---
 
-## 6. Host agent behaviour
+## How the Host agent works
 
-At boot, the agent:
+On startup, the agent:
 
-1. Checks Node 18+ and `pm2 -v`.
-2. Opens the WebSocket: `{CORE_WS_URL}?apiKey={API_KEY}&vmHost={VM_HOST}`.
-3. `GET /health` then `GET /api/v1/bots/vm/{VM_HOST}`.
-4. Stops/deletes the PM2 "bot" processes **not assigned** to this VM (anti-duplicate).
-5. Starts the stats loop (30 s) and real-status (gap ~120 s, max 6 POST/tick, 429 backoff).
-6. Does **not** start all assigned bots (`AUTO_START_ASSIGNED=false` by default).
+1. Checks the Node.js version and PM2 availability.
+2. Opens a WebSocket connection to the Core.
+3. Checks Core availability through `/health`.
+4. Retrieves the VM information.
+5. Cleans up bot processes not assigned to this machine.
+6. Starts the statistics and synchronisation loops.
+7. Waits for instructions from the Core.
 
-Core commands (`type: bot_command`):
+By default, the agent does not start all assigned bots automatically: `AUTO_START_ASSIGNED=false`.
 
-| Action | Effect |
-| --- | --- |
-| `start` | Writes the config if provided, refuses if the bot already runs elsewhere (`GET /bots/:id`), `pm2 start`, WS `starting` then `online` (process up, **not** Discord ready) + REST `/status` (best-effort). |
-| `stop` | `pm2 stop` + `delete`, idempotent, `offline`. |
-| `restart` | Delete PM2 then start (fresh process, after a `config_upload`). |
-| `delete` | `pm2 delete` + removes the local JSON. |
+### Commands received from the Core
 
-`config_upload`: writes `configs/{bot_id}.json` (chmod 600), does **not** start, replies `config_received`.
+| Command | Behaviour |
+|---|---|
+| `start` | Writes the configuration if needed and starts the bot through PM2. |
+| `stop` | Stops and removes the PM2 process. |
+| `restart` | Removes and recreates the process with its configuration. |
+| `delete` | Removes the process and the local configuration file. |
+| `config_upload` | Saves a new configuration without starting the bot. |
+| `bot_logs_request` | Retrieves the bot logs and sends the response to the Core. |
 
-`bot_logs_request`: `pm2 logs` within 15 s, returns the `request_id` as-is.
+Start commands also check that the bot is not already running on another VM.
 
-Bots never appear in `ecosystem.config.cjs`: they are created by the agent:
+### Process management
+
+Bots are created dynamically by the Host agent:
 
 ```bash
-pm2 start dist/bot/index.js --force --name "{pm2Name}" --max-memory-restart {max_memory}M -- --config "{abs}/configs/{bot_id}.json"
+pm2 start dist/bot/index.js \
+  --force \
+  --name "{pm2Name}" \
+  --max-memory-restart {max_memory}M \
+  -- --config "{abs}/configs/{bot_id}.json"
 ```
 
-PM2 name = normalized `bot_id` (`bot00019` → `bot00019`).
+The PM2 name is the normalised `bot_id`.
 
-Discord heartbeat: `data/{bot_id}/runtime.json` (every 5 s). File older than 30 s → `discord_ready=false`. The dashboard only shows "Online" when `really_online` arrives over REST.
+Bots are not declared individually in `ecosystem.config.cjs`.
 
----
+### Heartbeat and actual state
 
-## 7. Modules (core keys)
+Each bot updates its runtime file:
 
-`Base` is always loaded. Other `config.modules` keys are mapped as follows:
+```text
+data/{bot_id}/runtime.json
+```
 
-| Core key | In this repo |
-| --- | --- |
-| `Base` | help, ping, prefix, `dev` commands, ready / messageCreate / interactionCreate events |
-| `Utilities` | userinfo, emoji |
-| `Moderation` | `commands/moderation` + `events/moderation` |
-| `ModerationAvancee` | `commands/antiraid` + `events/antiraid` |
-| Other core keys (Giveaway, Tickets, …) | no-op + warning, no crash |
+The heartbeat is refreshed every 5 seconds.
 
----
+If the file has not been updated for more than 30 seconds, `discord_ready` switches to `false`.
 
-## 8. Data & secrets
-
-- `configs/`: JSON with **Discord tokens** — gitignored, folder `700`, files `600`.
-- `data/{bot_id}/`: bot runtime + disk state, never shared between bots.
-- `API_KEY` only as an environment variable.
-- Optional HTTP health: `HOST_HEALTH_PORT=9100` → `127.0.0.1` only.
+The dashboard's "Online" status depends on the `really_online` value sent to the Core, not only on the PM2 process state.
 
 ---
 
-## 9. npm scripts
+## Discord modules
 
-| Script | Action |
-| --- | --- |
-| `npm run build` | Compiles TypeScript to `dist/` |
-| `npm run dev` | Compiles continuously (watch) |
-| `npm start` | Runs the host agent (`dist/host/index.js`) |
-| `npm run start:bot` | Template only (requires `--config`) |
-| `npm run start:alone` | Compiles + runs a single bot (alone mode) |
-| `npm run start:alone:wb` | Runs a single bot without recompiling (wb) |
-| `npm run pm2:start` | `pm2 start ecosystem.config.cjs` |
-| `npm run pm2:stop` | `pm2 stop zenode-vm-host` |
-| `npm run pm2:logs` | `pm2 logs zenode-vm-host` |
-| `npm run migrate:mongo` | Compiles + merges old mongo databases |
-| `npm run doctor` | VM diagnostics (Node, .env, PM2, MongoDB, config permissions) — never prints secrets |
+The `Base` module is always loaded.
 
----
+Other modules are enabled according to `config.modules`.
 
-## 10. Manual tests
+| Core module | Features |
+|---|---|
+| `Base` | Help, ping, prefix, developer commands and core events. |
+| `Utilities` | User information and emojis. |
+| `Moderation` | Moderation commands and events. |
+| `ModerationAvancee` | Anti-raid and advanced moderation features. |
+| `ReactionRoles` | Role menus, reactions, buttons, select menus, temporary roles and JSON import/export. |
+| `Giveaway`, `Tickets`, etc. | Modules available according to their implementation in `src/bot/modules.ts`. |
 
-1. Agent up → the Core sees the VM (`getIndividualVMs` / infra staff).
-2. POST stats → the VM shows up with 0 bots.
-3. `config_upload` create → file written, `config_received`.
-4. `bot_command start` → PM2 process, Discord ready, `really_online=true`.
-5. `logs_request` → non-empty stdout.
-6. `stop` → no more process, dashboard offline.
-7. `restart` → new pid, config reloaded.
-8. `delete` → no more process or file.
-9. Cut the WS for 10 s → reconnect, stats, bots still up.
-10. Second agent / another `VM_HOST`: a start on A does not appear on B.
+Unknown module keys are ignored with a warning, without crashing the bot.
 
----
+### Reaction Roles
 
-## 11. Troubleshooting
+The `ReactionRoles` module includes:
 
-| Symptom | Check |
-| --- | --- |
-| Agent exits at boot | `CORE_API_URL`, `CORE_WS_URL`, `API_KEY`, `VM_HOST` in the root `.env`. Restart: `pm2 restart zenode-vm-host` |
-| `EACCES` on `npm install -g pm2` | PM2 is already installed as root. Use `pm2 -v`. Update: `sudo npm install -g pm2` |
-| VM invisible to the Core | WS query `vmHost` + ping with `vm_host`; same host/port as the API |
-| Bot PM2 up but dashboard "offline" | `data/{bot_id}/runtime.json` and POST `/real-status` (`really_online`) |
-| Privileged Intents | Discord Portal → Bot → intents; `Privileged Intents error` logs |
-| Duplicate bot_id | The Core sends `stop` everywhere; this VM refuses a start if `GET /bots/:id` shows another active VM |
-| `429 Too Many Requests` flood | Normal if too many bots report too fast; the agent applies backoff and slows real-status. Check the Core rate limit is not too low for the number of bots |
-| `pm2: command not found` | `sudo npm install -g pm2` |
+- Role panel creation.
+- Interactive setup.
+- Reactions and buttons.
+- Select menus.
+- Temporary role management.
+- JSON export and import.
+- Panel synchronisation after a restart.
+
+Main commands:
+
+```text
+/rr create MyPanel
+/rr edit MyPanel
+/rr publish MyPanel
+/rr export
+/rr import
+```
 
 ---
 
-## 12. Security
+## Files and data
 
-- Never version `.env` or `configs/*.json`.
-- Revoke an exposed Discord token.
-- Do not open public HTTP: the agent is a client of the Core.
+| Location | Content |
+|---|---|
+| `configs/` | JSON configurations containing Discord tokens. |
+| `data/{bot_id}/` | Runtime data and local state of each bot. |
+| `.env` | Environment variables and sensitive keys. |
+| `dist/` | JavaScript generated by the TypeScript build. |
+| `src/` | TypeScript source code. |
+
+Each bot's data is isolated to avoid conflicts between instances.
+
+The `configs/` folder must be protected:
+
+- Folder: `700` permissions.
+- JSON files: `600` permissions.
+
+A local HTTP health server can also be enabled with:
+
+```env
+HOST_HEALTH_PORT=9100
+```
+
+It only listens on `127.0.0.1`.
+
+---
+
+## Available scripts
+
+| Command | Description |
+|---|---|
+| `npm install` | Installs dependencies. |
+| `npm run build` | Compiles TypeScript to `dist/`. |
+| `npm run dev` | Compiles automatically in watch mode. |
+| `npm start` | Starts the Host agent. |
+| `npm run start:bot` | Starts a bot with a dedicated configuration. |
+| `npm run start:alone` | Builds and starts a standalone bot. |
+| `npm run start:alone:wb` | Starts a bot without rebuilding. |
+| `npm run pm2:start` | Starts the agent with PM2. |
+| `npm run pm2:stop` | Stops the PM2 agent. |
+| `npm run pm2:logs` | Shows the agent logs. |
+| `npm run migrate:mongo` | Merges legacy MongoDB databases. |
+| `npm run doctor` | Checks the environment and permissions. |
+
+---
+
+## Manual tests
+
+Check these scenarios to validate the Worker:
+
+1. The agent starts and the Core detects the VM.
+2. Statistics are reported correctly.
+3. A `config_upload` creates the JSON file.
+4. A `start` command creates the PM2 process.
+5. The bot connects to Discord and becomes fully operational.
+6. Logs are retrieved correctly.
+7. A `stop` command stops the process.
+8. A `restart` command recreates the bot with its configuration.
+9. A `delete` command removes the process and the local file.
+10. A WebSocket outage triggers a reconnection without stopping the bots.
+11. Two Workers with different `VM_HOST` values do not run the same bot at the same time.
+
+### Reaction Roles tests
+
+12. `/rr create MyPanel` creates a panel.
+13. `/rr edit MyPanel` opens the interactive dashboard.
+14. `/rr publish MyPanel` publishes the panel.
+15. Interactions add and remove roles correctly.
+16. `/rr export` and `/rr import` transfer panels.
+17. Panels are resynchronised after a restart.
+
+---
+
+## Troubleshooting
+
+| Problem | Solution |
+|---|---|
+| The agent exits on startup | Check `CORE_API_URL`, `CORE_WS_URL`, `API_KEY` and `VM_HOST`. |
+| `Missing required environment variable CORE_API_URL` | Check that `.env` exists at the repository root. |
+| `EACCES` while installing PM2 | Check whether PM2 is already installed with `pm2 -v`. |
+| VM not visible on the Core | Check the `vmHost` parameter of the WebSocket connection. |
+| PM2 bot running but offline on the dashboard | Check `runtime.json` and the `/real-status` reporting. |
+| Privileged Intents error | Enable the required intents in the Discord portal. |
+| Bot already running on another VM | Check its assignment on the Core. |
+| Too many `429` responses | Check the rate limits and let the agent apply its backoff. |
+| `pm2: command not found` | Install PM2 with `sudo npm install -g pm2`. |
+
+### Useful PM2 commands
+
+```bash
+# List processes
+pm2 ls
+
+# View logs
+pm2 logs zenode-vm-host
+
+# Stop the agent
+npm run pm2:stop
+
+# Restart the agent
+pm2 restart zenode-vm-host
+
+# Save the process list
+pm2 save
+```
+
+---
+
+## Security
+
+Bot and Worker security is essential.
+
+- Never commit the `.env` file.
+- Never publish the `configs/*.json` files.
+- Never expose Discord tokens.
+- Never share `API_KEY` values.
+- Revoke any exposed token immediately.
+- Keep configuration file permissions restrictive.
+- Disable `eval` in production with `DISABLE_EVAL=true`.
+- Do not expose the Worker's internal ports unnecessarily.
+- Only use authenticated communication with the Core.
+
+The agent is designed to act as a client of the Core: it receives instructions and must not expose its internal interfaces publicly.
+
+---
+
+## Useful links
+
+- **Zenode organisation:** https://github.com/ZenodeCie
+- **Bot-V2 repository:** https://github.com/ZenodeCie/Bot-V2
+- **PM2:** https://pm2.keymetrics.io/
+- **Node.js:** https://nodejs.org/
+- **Discord Developer Portal:** https://discord.com/developers/applications
+
+---
+
+<p align="center">
+  <strong>ZenodeBots — VM Host</strong>
+  <br>
+  <sub>Orchestration. Isolation. Reliability.</sub>
+  <br><br>
+  <img src="https://img.shields.io/badge/Powered%20by-Zenode-5865F2?style=flat-square" alt="Powered by Zenode">
+</p>
