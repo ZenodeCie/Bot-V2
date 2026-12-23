@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.png" alt="Logo ZenodeBots" width="60" height="60">
+  <img src="https://i.ibb.co/svKMY99G/logo.png" alt="Logo ZenodeBots" width="60" height="60">
 </p>
 
 <h1 align="center">ZenodeBots — VM Host</h1>
