@@ -1,4 +1,10 @@
+<p align="center">
+  <img src="https://i.ibb.co/svKMY99G/logo.png" alt="Logo ZenodeBots" width="60" height="60">
+</p>
+
 # Contributing to Bot-V2
+
+<p>🇬🇧 English version: <a href="CONTRIBUTING_en.md">CONTRIBUTING_en.md</a></p>
 
 Merci de vouloir contribuer à **ZenodeBots — VM Host** ! Ce document décrit les règles à suivre pour proposer des changements.
 
