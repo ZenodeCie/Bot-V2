@@ -1,4 +1,8 @@
-# ZenodeBots — VM Host
+<p align="center">
+  <img src="assets/logo.png" alt="Logo ZenodeBots" width="60" height="60">
+</p>
+
+<h1 align="center">ZenodeBots — VM Host</h1>
 
 <p align="center">
   <img src="https://img.shields.io/badge/version-2.3.0-blue?style=for-the-badge" alt="Version 2.3.0">
@@ -14,11 +18,11 @@
 </p>
 
 <p align="center">
-  <a href="#-présentation">Présentation</a> ·
-  <a href="#-architecture">Architecture</a> ·
-  <a href="#-installation">Installation</a> ·
-  <a href="#-configuration">Configuration</a> ·
-  <a href="#-sécurité">Sécurité</a>
+  <a href="#présentation">Présentation</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#installation">Installation</a> ·
+  <a href="#configuration">Configuration</a> ·
+  <a href="#sécurité">Sécurité</a>
 </p>
 
 <p align="center">
